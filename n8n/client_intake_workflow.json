@@ -1,0 +1,313 @@
+{
+  "name": "CF | 01 Client Intake & Backend Processing",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Client Project Inquiry",
+        "formDescription": "Tell us about your project, requirements, and budget. Our team will review your information and prepare a customized project proposal.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client Name",
+              "elementName": "client_name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company Name",
+              "elementName": "company_name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email Address",
+              "elementName": "email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Project Goals",
+              "elementName": "project_goals",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Estimated Budget (INR)",
+              "elementName": "budget",
+              "fieldType": "number",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Submit Inquiry"
+        }
+      },
+      "name": "Client Project Inquiry Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": ""
+    },
+    {
+      "parameters": {
+        "jsCode": "// Edit these two values for your deployment, then save.\nconst item = $input.first().json;\nreturn [{ json: { ...item,\n  BACKEND_BASE_URL: 'http://127.0.0.1:8000',\n  N8N_API_SECRET: 'replace_me',\n} }];\n"
+      },
+      "name": "Config (Backend)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst out = {\n  client_name: (j.client_name || '').toString().trim(),\n  company_name: (j.company_name || '').toString().trim(),\n  email: (j.email || '').toString().trim().toLowerCase(),\n  project_goals: (j.project_goals || '').toString().trim(),\n  budget: Number(j.budget),\n  idempotency_key: `icf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,\n};\nout.request_body = JSON.stringify({\n  client_name: out.client_name, company_name: out.company_name,\n  email: out.email, project_goals: out.project_goals, budget: out.budget,\n});\nreturn [{ json: out }];\n"
+      },
+      "name": "Normalize & Build Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config (Backend)').item.json.BACKEND_BASE_URL + '/api/v1/clients' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Api-Secret",
+              "value": "={{ $('Config (Backend)').item.json.N8N_API_SECRET }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotency_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.request_body }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": false
+            }
+          }
+        }
+      },
+      "name": "Register Client (HTTP Request)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $json.client_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "leftValue": "={{ $json.submission_status }}",
+              "rightValue": "duplicate",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Registration OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const form = $('Normalize & Build Request').item.json;\nconst resp = $input.first().json; // FastAPI response\nreturn [{ json: {\n  client_id: resp.client_id,\n  airtable_record_id: resp.airtable_record_id,\n  client_name: form.client_name,\n  company_name: form.company_name,\n  email: form.email,\n  project_goals: form.project_goals,\n  budget: form.budget,\n} }];\n"
+      },
+      "name": "Prepare Phase 7 Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_PHASE7_WORKFLOW_ID"
+        },
+        "options": {
+          "mode": "each",
+          "waitForSubWorkflow": false
+        }
+      },
+      "name": "Trigger Phase 7 Proposal",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+          "cachedResultName": ""
+        },
+        "text": "=Client intake FAILED.\nClient: {{ $json.client_name || 'unknown' }}\nBackend response: {{ JSON.stringify($json) }}\nCheck n8n execution manually.",
+        "otherOptions": {}
+      },
+      "name": "Notify Intake Failure",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1140,
+        160
+      ],
+      "continueOnFail": true,
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
+          "name": "ClientFlow Slack"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Client Project Inquiry Form": {
+      "main": [
+        [
+          {
+            "node": "Config (Backend)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config (Backend)": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Build Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Build Request": {
+      "main": [
+        [
+          {
+            "node": "Register Client (HTTP Request)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register Client (HTTP Request)": {
+      "main": [
+        [
+          {
+            "node": "Registration OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registration OK?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Phase 7 Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Intake Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Phase 7 Input": {
+      "main": [
+        [
+          {
+            "node": "Trigger Phase 7 Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
