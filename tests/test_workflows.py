@@ -1,0 +1,55 @@
+"""Static verification of generated n8n workflow JSON."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+WORKFLOW_DIR = Path(__file__).resolve().parents[1] / "n8n"
+
+
+def _load(name: str) -> dict:
+    return json.loads((WORKFLOW_DIR / name).read_text(encoding="utf-8"))
+
+
+def test_intake_workflow_structure():
+    workflow = _load("client_intake_workflow.json")
+    names = {node["name"] for node in workflow["nodes"]}
+    assert "Client Project Inquiry Form" in names
+    assert "Register Client (HTTP Request)" in names
+    assert "Registration OK?" in names
+    assert "Trigger Phase 7 Proposal" in names
+    assert "Notify Intake Failure" in names
+
+    http_node = next(
+        node for node in workflow["nodes"] if node["name"] == "Register Client (HTTP Request)"
+    )
+    assert http_node["retryOnFail"] is True
+    assert http_node["parameters"]["options"]["timeout"] == 30000
+
+    trigger = next(
+        node for node in workflow["nodes"] if node["name"] == "Trigger Phase 7 Proposal"
+    )
+    assert trigger["parameters"]["options"]["waitForSubWorkflow"] is False
+
+
+def test_phase7_workflow_replaced_trigger_and_callbacks():
+    workflow = _load("phase7_modified_workflow.json")
+    names = {node["name"] for node in workflow["nodes"]}
+    types = {node["type"] for node in workflow["nodes"]}
+
+    assert "googleSheetsTrigger" not in types
+    assert "n8n-nodes-base.executeWorkflowTrigger" in types
+    assert "When Executed by Another Workflow" in names
+    assert "Map Input Fields" in names
+    assert {
+        "Callback: Proposal Started",
+        "Callback: Proposal Generated",
+        "Callback: Proposal Sent",
+        "Callback: Proposal Failed",
+        "Callback: Email Failed",
+    }.issubset(names)
+
+    blob = json.dumps(workflow)
+    assert "$('Google Sheets Trigger')" not in blob
+    assert "$('Picking Each Client Requests')" in blob

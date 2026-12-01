@@ -1,0 +1,2 @@
+# Excel reporting workbook is created here at runtime (data/clientflow_reports.xlsx by default).
+# This directory is kept under version control; the generated .xlsx is git-ignored.

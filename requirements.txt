@@ -1,0 +1,28 @@
+# ClientFlow backend dependencies
+# Python 3.13 recommended (venv). See README for setup.
+
+# Web framework
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+
+# Validation & settings (Pydantic v2)
+pydantic==2.10.4
+pydantic-settings==2.7.0
+email-validator==2.2.0
+
+# HTTP client (Airtable, Slack)
+httpx==0.28.1
+
+# Excel reporting
+openpyxl==3.1.5
+
+# Form/file parsing (if needed by FastAPI form endpoints later)
+python-multipart==0.0.20
+
+# Testing
+pytest==8.3.4
+pytest-asyncio==0.25.0
+respx==0.22.0
+
+# Lint/format
+ruff==0.8.4

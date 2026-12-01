@@ -1,0 +1,38 @@
+# --- Secrets & env ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# --- Virtualenvs ---
+.venv/
+venv/
+env/
+
+# --- ClientFlow runtime data (Excel report is a local artifact) ---
+data/*.xlsx
+data/*.tmp
+!data/.gitkeep
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
