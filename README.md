@@ -112,8 +112,11 @@ Edit `.env`:
 
 ### Run it
 
+Run this from the `clientflow` folder (the folder containing `app\`):
+
 ```powershell
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+cd "E:\AI_Internship\phase_projects\backend + api\clientflow"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 - API docs: <http://127.0.0.1:8000/docs>
@@ -244,6 +247,10 @@ in-memory event dedup) are documented in [docs/architecture.md](docs/architectur
 
 - **401 from `/clients`**: wrong/missing `X-N8N-Api-Secret`, or the `.env` secret doesn't match the
   n8n `Config (Backend)` value.
+- **422 from `POST /api/v1/clients`**: the request must be a JSON object with `client_name`,
+  `company_name`, `email`, `project_goals`, and positive numeric `budget`. In the intake workflow,
+  `Normalize & Build Request` must keep `request_body` as an object (not `JSON.stringify(...)`); inspect
+  the HTTP Request node's error response for field-level validation details.
 - **502 `AIRTABLE_ERROR`**: check `AIRTABLE_API_TOKEN`, `AIRTABLE_BASE_ID`, table name, and that the
   Airtable select options (`Submission Status`, `Proposal Status`) exist.
 - **`slack` warning but 201**: Slack failed; registration still succeeded. Check the bot token and
@@ -253,6 +260,18 @@ in-memory event dedup) are documented in [docs/architecture.md](docs/architectur
 - **Callback `client_not_found` (404)**: the `airtable_record_id` doesn't exist, or its `Client ID`
   field doesn't match the callback's `client_id`.
 - **Form hangs**: turn off "Wait for Sub-Workflow Completion" in the intake Execute Sub-workflow node.
+- **`[WinError 10048]` / port 8000 already in use**: another process is already listening on that
+  port. If ClientFlow is already running, keep using it instead of starting a second copy. Otherwise,
+  identify the listener in PowerShell with
+  `Get-NetTCPConnection -LocalPort 8000 -State Listen | Select-Object LocalAddress,OwningProcess`.
+  Stop it only if you recognize it and intend to stop that service. Or run ClientFlow on port 8001:
+  `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001`. If using Cloudflare Tunnel
+  to expose this local backend, point the tunnel to `http://127.0.0.1:8001` and update both n8n
+  workflow URLs to the resulting tunnel URL.
+- **`ModuleNotFoundError: No module named 'app'`**: Uvicorn was started outside the `clientflow`
+  folder. Run `cd "E:\AI_Internship\phase_projects\backend + api\clientflow"` first, then start it
+  with the command in **Run it** above. From the workspace parent folder, the equivalent is
+  `.\clientflow\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir .\clientflow --reload --host 127.0.0.1 --port 8000`.
 
 ---
 

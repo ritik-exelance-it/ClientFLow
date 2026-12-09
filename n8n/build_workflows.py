@@ -138,10 +138,10 @@ def build_intake() -> dict:
         "  budget: Number(j.budget),\n"
         "  idempotency_key: `icf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,\n"
         "};\n"
-        "out.request_body = JSON.stringify({\n"
+        "out.request_body = {\n"
         "  client_name: out.client_name, company_name: out.company_name,\n"
         "  email: out.email, project_goals: out.project_goals, budget: out.budget,\n"
-        "});\n"
+        "};\n"
         "return [{ json: out }];\n"
     )
     normalize_node = {

@@ -66,7 +66,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const j = $input.first().json;\nconst out = {\n  client_name: (j.client_name || '').toString().trim(),\n  company_name: (j.company_name || '').toString().trim(),\n  email: (j.email || '').toString().trim().toLowerCase(),\n  project_goals: (j.project_goals || '').toString().trim(),\n  budget: Number(j.budget),\n  idempotency_key: `icf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,\n};\nout.request_body = JSON.stringify({\n  client_name: out.client_name, company_name: out.company_name,\n  email: out.email, project_goals: out.project_goals, budget: out.budget,\n});\nreturn [{ json: out }];\n"
+        "jsCode": "const j = $input.first().json;\nconst out = {\n  client_name: (j.client_name || '').toString().trim(),\n  company_name: (j.company_name || '').toString().trim(),\n  email: (j.email || '').toString().trim().toLowerCase(),\n  project_goals: (j.project_goals || '').toString().trim(),\n  budget: Number(j.budget),\n  idempotency_key: `icf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,\n};\nout.request_body = {\n  client_name: out.client_name, company_name: out.company_name,\n  email: out.email, project_goals: out.project_goals, budget: out.budget,\n};\nreturn [{ json: out }];\n"
       },
       "name": "Normalize & Build Request",
       "type": "n8n-nodes-base.code",

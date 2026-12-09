@@ -108,12 +108,19 @@ class AirtableClient:
             body = None
 
         message: str
+        error_type: str | None = None
         if isinstance(body, dict):
             err = body.get("error")
-            message = str(err.get("message") or err) if isinstance(err, dict) else str(err)
+            if isinstance(err, dict):
+                message = str(err.get("message") or err)
+                error_type = err.get("type")
+            else:
+                message = str(err)
         else:
             message = response.text or response.reason_phrase
 
+        if error_type:
+            message = f"{message} (Airtable error type: {error_type})"
         logger.error("Airtable API error %s: %s", response.status_code, message)
         if response.status_code == 404:
             http_status = 404
@@ -143,7 +150,7 @@ class AirtableClient:
             "records": [{"fields": fields}],
             "typecast": True,
         }
-        data = await self._request("POST", self._table_url, json=body)
+        data = await self._request("PATCH", self._table_url, json=body)
         records = data.get("records", [])
         if not records:
             raise AirtableError("Airtable upsert returned no records")

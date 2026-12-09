@@ -39,7 +39,7 @@ async def test_create_record_sends_typecast_and_fields(respx_mock, airtable_clie
 
 async def test_upsert_record_merges_idempotency_key(respx_mock, airtable_client):
     record = make_airtable_record()
-    route = respx_mock.post(airtable_table_url())
+    route = respx_mock.patch(airtable_table_url())
     route.respond(
         200,
         json={
@@ -147,6 +147,15 @@ async def test_server_error_raises_airtable_error(respx_mock, airtable_client):
         await airtable_client.create_record({"Client Name": "X"})
 
 
+def test_airtable_error_type_is_preserved():
+    response = httpx.Response(
+        422,
+        json={"error": {"type": "INVALID_REQUEST", "message": "parameter validation failed"}},
+    )
+    with pytest.raises(AirtableError, match="Airtable error type: INVALID_REQUEST"):
+        AirtableClient._parse(response)
+
+
 async def test_record_not_found_status_preserved(respx_mock, airtable_client):
     respx_mock.get(airtable_record_url("recMissing")).respond(404, json={"error": "NOT_FOUND"})
     with pytest.raises(AirtableError) as exc_info:
@@ -172,6 +181,8 @@ def test_build_fields_and_record_mapping(reset_settings):
     assert fields["Currency"] == "INR"
     assert fields["Submission Status"] == "Received"
     assert fields["Proposal Status"] == "Pending"
+    assert fields["Excel Status"] == "Pending"
+    assert fields["Slack Status"] == "Pending"
     record = AirtableService.record_to_client_record(make_airtable_record())
     assert record.client_id == "CL-20261124-AB12CD"
     assert record.airtable_record_id == "recXYZ"
