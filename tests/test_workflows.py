@@ -60,3 +60,13 @@ def test_phase7_workflow_replaced_trigger_and_callbacks():
     blob = json.dumps(workflow)
     assert "$('Google Sheets Trigger')" not in blob
     assert "$('Picking Each Client Requests')" in blob
+
+    callback_nodes = [
+        node for node in workflow["nodes"] if node["name"].startswith("Callback:")
+    ]
+    assert len(callback_nodes) == 5
+    for node in callback_nodes:
+        body = node["parameters"]["jsonBody"]
+        assert body.startswith("={{ {")
+        assert "occurred_at: $now.toISO()" in body
+        assert "{{ $now.toISO() }}" not in body
