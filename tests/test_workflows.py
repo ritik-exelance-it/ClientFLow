@@ -12,8 +12,20 @@ def _load(name: str) -> dict:
     return json.loads((WORKFLOW_DIR / name).read_text(encoding="utf-8"))
 
 
+def _load_intake_workflow() -> dict:
+    for path in WORKFLOW_DIR.glob("*.json"):
+        workflow = json.loads(path.read_text(encoding="utf-8"))
+        node_names = {node.get("name") for node in workflow.get("nodes", [])}
+        if {
+            "Client Project Inquiry Form",
+            "Register Client (HTTP Request)",
+        }.issubset(node_names):
+            return workflow
+    raise AssertionError("No intake workflow export with the client form and registration node found")
+
+
 def test_intake_workflow_structure():
-    workflow = _load("client_intake_workflow.json")
+    workflow = _load_intake_workflow()
     names = {node["name"] for node in workflow["nodes"]}
     assert "Client Project Inquiry Form" in names
     assert "Register Client (HTTP Request)" in names
@@ -67,6 +79,7 @@ def test_phase7_workflow_replaced_trigger_and_callbacks():
     assert len(callback_nodes) == 5
     for node in callback_nodes:
         body = node["parameters"]["jsonBody"]
-        assert body.startswith("={{ {")
+        assert body.lstrip().startswith("=")
+        assert "JSON.stringify({" in body
         assert "occurred_at: $now.toISO()" in body
         assert "{{ $now.toISO() }}" not in body

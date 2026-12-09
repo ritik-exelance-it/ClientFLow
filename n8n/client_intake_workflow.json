@@ -1,5 +1,4 @@
 {
-  "name": "CF | 01 Client Intake & Backend Processing",
   "nodes": [
     {
       "parameters": {
@@ -9,77 +8,80 @@
           "values": [
             {
               "fieldLabel": "Client Name",
-              "elementName": "client_name",
-              "fieldType": "text",
               "requiredField": true
             },
             {
               "fieldLabel": "Company Name",
-              "elementName": "company_name",
-              "fieldType": "text",
               "requiredField": true
             },
             {
               "fieldLabel": "Email Address",
-              "elementName": "email",
               "fieldType": "email",
               "requiredField": true
             },
             {
               "fieldLabel": "Project Goals",
-              "elementName": "project_goals",
               "fieldType": "textarea",
               "requiredField": true
             },
             {
               "fieldLabel": "Estimated Budget (INR)",
-              "elementName": "budget",
               "fieldType": "number",
               "requiredField": true
             }
           ]
         },
+        "responseMode": "lastNode",
         "options": {
-          "buttonLabel": "Submit Inquiry"
+          "appendAttribution": false,
+          "buttonLabel": "Submit Inquiry",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "=Thank you! We've received your project inquiry\nOur team will prepare your customised proposal and email it to you shortly."
+            }
+          }
         }
       },
       "name": "Client Project Inquiry Form",
       "type": "n8n-nodes-base.formTrigger",
       "typeVersion": 2.2,
       "position": [
-        0,
-        0
+        -1136,
+        128
       ],
-      "webhookId": ""
+      "webhookId": "deaeaf2a-e3df-433a-9071-e92993716f9f",
+      "id": "25030410-241a-4e3d-9262-f4586eecdf37"
     },
     {
       "parameters": {
-        "jsCode": "// Edit these two values for your deployment, then save.\nconst item = $input.first().json;\nreturn [{ json: { ...item,\n  BACKEND_BASE_URL: 'http://127.0.0.1:8000',\n  N8N_API_SECRET: 'replace_me',\n} }];\n"
+        "jsCode": "// Edit these two values for your deployment, then save.\nconst item = $input.first().json;\nreturn [{ json: { ...item,\n  BACKEND_BASE_URL: 'https://refresh-bonfire-runny.ngrok-free.dev',\n  N8N_API_SECRET: 'hpcuEnbjd7TDo-pQRJSgsd2eJmgO0Ni9SNgFIOfRCtA',\n} }];\n"
       },
       "name": "Config (Backend)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
-        0
-      ]
+        -896,
+        128
+      ],
+      "id": "aa7590f9-81bb-4148-aff4-ccb0d3045f09"
     },
     {
       "parameters": {
-        "jsCode": "const j = $input.first().json;\nconst out = {\n  client_name: (j.client_name || '').toString().trim(),\n  company_name: (j.company_name || '').toString().trim(),\n  email: (j.email || '').toString().trim().toLowerCase(),\n  project_goals: (j.project_goals || '').toString().trim(),\n  budget: Number(j.budget),\n  idempotency_key: `icf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,\n};\nout.request_body = {\n  client_name: out.client_name, company_name: out.company_name,\n  email: out.email, project_goals: out.project_goals, budget: out.budget,\n};\nreturn [{ json: out }];\n"
+        "jsCode": "\nconst out = {\n  client_name: ( $input.first().json['Client Name'] || '').toString().trim(),\n  company_name: ( $input.first().json['Company Name']|| '').toString().trim(),\n  email: ($input.first().json['Email Address'] || '').toString().trim().toLowerCase(),\n  project_goals: ($input.first().json['Project Goals'] || '').toString().trim(),\n  budget: Number($input.first().json['Estimated Budget (INR)']),\n  idempotency_key: `icf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`,\n};\nout.request_body = {\n  client_name: out.client_name, company_name: out.company_name,\n  email: out.email, project_goals: out.project_goals, budget: out.budget,\n};\nreturn [{ json: out }];\n"
       },
       "name": "Normalize & Build Request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        460,
-        0
-      ]
+        -688,
+        128
+      ],
+      "id": "86a2f9dc-9be6-4582-bc88-9ebcc02bfab5"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Config (Backend)').item.json.BACKEND_BASE_URL + '/api/v1/clients' }}",
+        "url": "={{ $('Config (Backend)').item.json.BACKEND_BASE_URL +'/api/v1/clients' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -101,31 +103,33 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.request_body }}",
         "options": {
-          "timeout": 30000,
           "response": {
-            "response": {
-              "fullResponse": false
-            }
-          }
+            "response": {}
+          },
+          "timeout": 30000,
+          "sendCredentialsOnCrossOriginRedirect": true
         }
       },
       "name": "Register Client (HTTP Request)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        680,
-        0
+        -464,
+        128
       ],
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 1000
+      "waitBetweenTries": 1000,
+      "id": "beb82eea-9881-4561-80c7-ade0e761f4a4"
     },
     {
       "parameters": {
         "conditions": {
           "options": {
-            "caseSensitive": false,
-            "typeValidation": "strict"
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
           },
           "conditions": [
             {
@@ -135,7 +139,8 @@
                 "type": "boolean",
                 "operation": "true",
                 "singleValue": true
-              }
+              },
+              "id": "e8934c35-a7bd-4240-98e8-e6359e3d3ad3"
             },
             {
               "leftValue": "={{ $json.client_id }}",
@@ -143,7 +148,8 @@
               "operator": {
                 "type": "string",
                 "operation": "notEmpty"
-              }
+              },
+              "id": "c2069e6a-ed40-475b-be02-8b7c5d9d2d51"
             },
             {
               "leftValue": "={{ $json.submission_status }}",
@@ -151,7 +157,8 @@
               "operator": {
                 "type": "string",
                 "operation": "notEquals"
-              }
+              },
+              "id": "49ad3e7d-93ef-477b-b21d-7a3c363f1738"
             }
           ],
           "combinator": "and"
@@ -162,9 +169,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        900,
-        0
-      ]
+        -240,
+        128
+      ],
+      "id": "e61ad039-b7b3-415d-936d-fe3bb9f996fc"
     },
     {
       "parameters": {
@@ -174,19 +182,21 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1140,
-        -120
-      ]
+        0,
+        0
+      ],
+      "id": "7c8b2fad-804d-4746-84b8-bc3ea4e79792"
     },
     {
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "mode": "id",
-          "value": "REPLACE_WITH_PHASE7_WORKFLOW_ID"
+          "value": "TuR50uMZGVjbshDI",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/TuR50uMZGVjbshDI",
+          "cachedResultName": "[PHASE-7][ClientFlow] Create and send AI sales proposals (test 1)"
         },
         "options": {
-          "mode": "each",
           "waitForSubWorkflow": false
         }
       },
@@ -194,18 +204,19 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        1380,
-        -120
-      ]
+        240,
+        0
+      ],
+      "id": "07e2f397-f9c7-43d5-a72e-6984238f2b35"
     },
     {
       "parameters": {
         "select": "channel",
         "channelId": {
           "__rl": true,
+          "value": "C0CL39EG25D",
           "mode": "list",
-          "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
-          "cachedResultName": ""
+          "cachedResultName": "backend-fastapi"
         },
         "text": "=Client intake FAILED.\nClient: {{ $json.client_name || 'unknown' }}\nBackend response: {{ JSON.stringify($json) }}\nCheck n8n execution manually.",
         "otherOptions": {}
@@ -214,16 +225,18 @@
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.7,
       "position": [
-        1140,
-        160
+        0,
+        288
       ],
-      "continueOnFail": true,
+      "id": "65082322-209c-4260-bbf4-ad7f9b000c03",
+      "webhookId": "337f6131-ee71-48ee-baec-38ee8653700e",
       "credentials": {
         "slackApi": {
-          "id": "REPLACE_WITH_SLACK_CREDENTIAL_ID",
-          "name": "ClientFlow Slack"
+          "id": "d6uBRxG6QmL87q2z",
+          "name": "n8n-universal"
         }
-      }
+      },
+      "continueOnFail": true
     }
   ],
   "connections": {
@@ -301,13 +314,9 @@
       ]
     }
   },
-  "active": false,
-  "settings": {
-    "executionOrder": "v1"
-  },
   "pinData": {},
   "meta": {
-    "templateCredsSetupCompleted": false
-  },
-  "tags": []
+    "templateCredsSetupCompleted": true,
+    "instanceId": "51aaabdebef03de11ed077a039134b3373a857e86a0bc5cd146558fd60bd7e1a"
+  }
 }
