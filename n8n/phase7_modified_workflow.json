@@ -452,7 +452,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\n  \"client_id\": \"{{ $('Map Input Fields').item.json.client_id }}\",\n  \"airtable_record_id\": \"{{ $('Map Input Fields').item.json.airtable_record_id }}\",\n  \"execution_id\": \"{{ $execution.id }}\",\n  \"event_id\": \"evt-{{ $execution.id }}-proposal_started\",\n  \"event\": \"proposal_started\",\n  \"status\": \"success\",\n  \"proposal_url\": null,\n  \"message\": \"Proposal generation started\",\n  \"error_details\": null,\n  \"occurred_at\": \"{{ $now.toISO() }}\"\n}",
+        "jsonBody": "={{ {\n  client_id: $('Map Input Fields').item.json.client_id,\n  airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n  execution_id: String($execution.id),\n  event_id: 'evt-' + $execution.id + '-proposal_started',\n  event: \"proposal_started\",\n  status: \"success\",\n  proposal_url: null,\n  message: \"Proposal generation started\",\n  error_details: null,\n  occurred_at: $now.toISO(),\n} }}",
         "options": {
           "timeout": 20000,
           "response": {
@@ -491,7 +491,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\n  \"client_id\": \"{{ $('Map Input Fields').item.json.client_id }}\",\n  \"airtable_record_id\": \"{{ $('Map Input Fields').item.json.airtable_record_id }}\",\n  \"execution_id\": \"{{ $execution.id }}\",\n  \"event_id\": \"evt-{{ $execution.id }}-proposal_generated\",\n  \"event\": \"proposal_generated\",\n  \"status\": \"success\",\n  \"proposal_url\": \"{{ 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit' }}\",\n  \"message\": \"Proposal generated\",\n  \"error_details\": null,\n  \"occurred_at\": \"{{ $now.toISO() }}\"\n}",
+        "jsonBody": "={{ {\n  client_id: $('Map Input Fields').item.json.client_id,\n  airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n  execution_id: String($execution.id),\n  event_id: 'evt-' + $execution.id + '-proposal_generated',\n  event: \"proposal_generated\",\n  status: \"success\",\n  proposal_url: 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit',\n  message: \"Proposal generated\",\n  error_details: null,\n  occurred_at: $now.toISO(),\n} }}",
         "options": {
           "timeout": 20000,
           "response": {
@@ -530,7 +530,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\n  \"client_id\": \"{{ $('Map Input Fields').item.json.client_id }}\",\n  \"airtable_record_id\": \"{{ $('Map Input Fields').item.json.airtable_record_id }}\",\n  \"execution_id\": \"{{ $execution.id }}\",\n  \"event_id\": \"evt-{{ $execution.id }}-proposal_sent\",\n  \"event\": \"proposal_sent\",\n  \"status\": \"success\",\n  \"proposal_url\": \"{{ 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit' }}\",\n  \"message\": \"Proposal emailed to client\",\n  \"error_details\": null,\n  \"occurred_at\": \"{{ $now.toISO() }}\"\n}",
+        "jsonBody": "={{ {\n  client_id: $('Map Input Fields').item.json.client_id,\n  airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n  execution_id: String($execution.id),\n  event_id: 'evt-' + $execution.id + '-proposal_sent',\n  event: \"proposal_sent\",\n  status: \"success\",\n  proposal_url: 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit',\n  message: \"Proposal emailed to client\",\n  error_details: null,\n  occurred_at: $now.toISO(),\n} }}",
         "options": {
           "timeout": 20000,
           "response": {
@@ -569,7 +569,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\n  \"client_id\": \"{{ $('Map Input Fields').item.json.client_id }}\",\n  \"airtable_record_id\": \"{{ $('Map Input Fields').item.json.airtable_record_id }}\",\n  \"execution_id\": \"{{ $execution.id }}\",\n  \"event_id\": \"evt-{{ $execution.id }}-proposal_failed\",\n  \"event\": \"proposal_failed\",\n  \"status\": \"failed\",\n  \"proposal_url\": null,\n  \"message\": \"Proposal workflow failed\",\n  \"error_details\": \"Proposal workflow failed; check n8n execution\",\n  \"occurred_at\": \"{{ $now.toISO() }}\"\n}",
+        "jsonBody": "={{ {\n  client_id: $('Map Input Fields').item.json.client_id,\n  airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n  execution_id: String($execution.id),\n  event_id: 'evt-' + $execution.id + '-proposal_failed',\n  event: \"proposal_failed\",\n  status: \"failed\",\n  proposal_url: null,\n  message: \"Proposal workflow failed\",\n  error_details: \"Proposal workflow failed; check n8n execution\",\n  occurred_at: $now.toISO(),\n} }}",
         "options": {
           "timeout": 20000,
           "response": {
@@ -608,7 +608,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\n  \"client_id\": \"{{ $('Map Input Fields').item.json.client_id }}\",\n  \"airtable_record_id\": \"{{ $('Map Input Fields').item.json.airtable_record_id }}\",\n  \"execution_id\": \"{{ $execution.id }}\",\n  \"event_id\": \"evt-{{ $execution.id }}-email_failed\",\n  \"event\": \"email_failed\",\n  \"status\": \"failed\",\n  \"proposal_url\": \"{{ 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit' }}\",\n  \"message\": \"Gmail delivery failed\",\n  \"error_details\": \"Gmail send failed; check n8n execution\",\n  \"occurred_at\": \"{{ $now.toISO() }}\"\n}",
+        "jsonBody": "={{ {\n  client_id: $('Map Input Fields').item.json.client_id,\n  airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n  execution_id: String($execution.id),\n  event_id: 'evt-' + $execution.id + '-email_failed',\n  event: \"email_failed\",\n  status: \"failed\",\n  proposal_url: 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit',\n  message: \"Gmail delivery failed\",\n  error_details: \"Gmail send failed; check n8n execution\",\n  occurred_at: $now.toISO(),\n} }}",
         "options": {
           "timeout": 20000,
           "response": {

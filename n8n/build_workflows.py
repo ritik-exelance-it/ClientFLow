@@ -40,22 +40,19 @@ def _http_callback_node(name: str, *, event: str, status: str, message: str,
     url_value = "={{ $('Callback Config').item.json.backend_webhook_url + '/api/v1/webhooks/n8n/proposal-status' }}"
     secret_value = "={{ $('Callback Config').item.json.n8n_webhook_secret }}"
 
-    proposal_url_json = "null" if proposal_url is None else f'"{proposal_url}"'
-    error_json = "null" if error_details is None else f'"{error_details}"'
-
     body = (
-        "{\n"
-        f'  "client_id": "{{{{ $(\'Map Input Fields\').item.json.client_id }}}}",\n'
-        f'  "airtable_record_id": "{{{{ $(\'Map Input Fields\').item.json.airtable_record_id }}}}",\n'
-        f'  "execution_id": "{{{{ $execution.id }}}}",\n'
-        f'  "event_id": "evt-{{{{ $execution.id }}}}-{event}",\n'
-        f'  "event": "{event}",\n'
-        f'  "status": "{status}",\n'
-        f'  "proposal_url": {proposal_url_json},\n'
-        f'  "message": "{message}",\n'
-        f'  "error_details": {error_json},\n'
-        f'  "occurred_at": "{{{{ $now.toISO() }}}}"\n'
-        "}"
+        "={{ {\n"
+        "  client_id: $('Map Input Fields').item.json.client_id,\n"
+        "  airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n"
+        "  execution_id: String($execution.id),\n"
+        f"  event_id: 'evt-' + $execution.id + '-{event}',\n"
+        f"  event: {json.dumps(event)},\n"
+        f"  status: {json.dumps(status)},\n"
+        f"  proposal_url: {proposal_url if proposal_url is not None else 'null'},\n"
+        f"  message: {json.dumps(message)},\n"
+        f"  error_details: {json.dumps(error_details)},\n"
+        "  occurred_at: $now.toISO(),\n"
+        "} }}"
     )
 
     return {
@@ -273,7 +270,7 @@ def build_intake() -> dict:
 # --------------------------------------------------------------------------- #
 # 2) Modified Phase 7 workflow
 # --------------------------------------------------------------------------- #
-DOC_URL_EXPR = "{{ 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit' }}"
+DOC_URL_EXPR = "'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit'"
 
 
 def build_phase7() -> dict:
