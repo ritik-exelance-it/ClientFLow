@@ -26,6 +26,13 @@ def test_intake_workflow_structure():
     )
     assert http_node["retryOnFail"] is True
     assert http_node["parameters"]["options"]["timeout"] == 30000
+    assert http_node["parameters"]["jsonBody"] == "={{ $json.request_body }}"
+
+    normalize_node = next(
+        node for node in workflow["nodes"] if node["name"] == "Normalize & Build Request"
+    )
+    assert "out.request_body = {" in normalize_node["parameters"]["jsCode"]
+    assert "JSON.stringify" not in normalize_node["parameters"]["jsCode"]
 
     trigger = next(
         node for node in workflow["nodes"] if node["name"] == "Trigger Phase 7 Proposal"

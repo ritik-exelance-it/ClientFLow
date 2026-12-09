@@ -43,8 +43,8 @@ class AirtableService:
             AirtableField.PROPOSAL_STATUS: "Pending",
             AirtableField.CREATED_AT: now,
             AirtableField.UPDATED_AT: now,
-            AirtableField.EXCEL_STATUS: "",
-            AirtableField.SLACK_STATUS: "",
+            AirtableField.EXCEL_STATUS: "Pending",
+            AirtableField.SLACK_STATUS: "Pending",
         }
 
     @staticmethod

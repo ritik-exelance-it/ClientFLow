@@ -20,7 +20,7 @@ from tests.conftest import (
 
 def _register_create_routes(respx_mock, record_id="recXYZ"):
     respx_mock.get(airtable_table_url()).respond(200, json={"records": []})
-    respx_mock.post(airtable_table_url()).respond(
+    respx_mock.patch(airtable_table_url()).respond(
         200, json={"records": [make_airtable_record(record_id=record_id)]}
     )
     respx_mock.patch(airtable_record_url(record_id)).respond(
@@ -65,7 +65,7 @@ def test_create_client_success(client, respx_mock, n8n_headers):
 
 def test_create_client_airtable_failure(client, respx_mock, n8n_headers):
     respx_mock.get(airtable_table_url()).respond(200, json={"records": []})
-    respx_mock.post(airtable_table_url()).respond(500, json={"error": "boom"})
+    respx_mock.patch(airtable_table_url()).respond(500, json={"error": "boom"})
     resp = client.post(
         "/api/v1/clients",
         json=valid_client_payload(),
@@ -77,7 +77,7 @@ def test_create_client_airtable_failure(client, respx_mock, n8n_headers):
 
 def test_create_client_airtable_timeout(client, respx_mock, n8n_headers):
     respx_mock.get(airtable_table_url()).respond(200, json={"records": []})
-    respx_mock.post(airtable_table_url()).mock(side_effect=httpx.ConnectTimeout("timed out"))
+    respx_mock.patch(airtable_table_url()).mock(side_effect=httpx.ConnectTimeout("timed out"))
     resp = client.post(
         "/api/v1/clients",
         json=valid_client_payload(),
@@ -108,7 +108,7 @@ def test_create_client_excel_failure_is_warning(client, respx_mock, n8n_headers,
 
 def test_create_client_slack_failure_is_warning(client, respx_mock, n8n_headers):
     respx_mock.get(airtable_table_url()).respond(200, json={"records": []})
-    respx_mock.post(airtable_table_url()).respond(200, json={"records": [make_airtable_record()]})
+    respx_mock.patch(airtable_table_url()).respond(200, json={"records": [make_airtable_record()]})
     respx_mock.patch(airtable_record_url()).respond(200, json=make_airtable_record())
     respx_mock.post(SLACK_URL).respond(200, json={"ok": False, "error": "rate_limited"})
     resp = client.post(

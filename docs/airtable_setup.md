@@ -66,6 +66,16 @@ AIRTABLE_TABLE_NAME=Clients
 With the backend running and a valid `.env`, create a client via the intake form (or the API) and
 confirm a row appears in the `Clients` table with `Submission Status = Registered`.
 
+To inspect the configured table schema without creating or changing records, run this from the
+`clientflow` folder:
+
+```powershell
+.\.venv\Scripts\python.exe tests\inspect_airtable_schema.py
+```
+
+This read-only check uses the `schema.bases:read` token scope and prints field names, types, and
+single-select choices only (no token or client data).
+
 ## Idempotency implementation
 
 The backend creates records through Airtable `performUpsert`, merging on `Idempotency Key`.
