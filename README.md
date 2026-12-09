@@ -35,9 +35,9 @@ clientflow/
 │   ├── security/             Shared-secret header auth
 │   └── utils/                Client ID + idempotency + logging (with secret redaction)
 ├── tests/                    69 tests (no real credentials; respx + temp files)
-├── n8n/                      Workflow JSONs + generator + setup guide (workflow_setup.md)
-├── docs/                     architecture, api_contracts, airtable_setup, n8n_setup, deployment
-├── data/                     Excel reporting workbook (created at runtime, git-ignored)
+
+├── docs/                     architecture, api_contracts, airtable_setup, deployment
+├── data/                     Excel reporting workbook & Callback Events (created at runtime, git-ignored)
 ├── .env.example              Environment template (no real secrets)
 ├── requirements.txt          Pinned dependencies
 └── pyproject.toml            Ruff + pytest config
