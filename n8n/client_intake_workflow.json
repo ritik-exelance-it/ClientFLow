@@ -54,7 +54,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Edit these two values for your deployment, then save.\nconst item = $input.first().json;\nreturn [{ json: { ...item,\n  BACKEND_BASE_URL: 'https://refresh-bonfire-runny.ngrok-free.dev',\n  N8N_API_SECRET: 'hpcuEnbjd7TDo-pQRJSgsd2eJmgO0Ni9SNgFIOfRCtA',\n} }];\n"
+        "jsCode": "// Edit these two values for your deployment, then save.\nconst item = $input.first().json;\nreturn [{ json: { ...item,\n  BACKEND_BASE_URL: 'https://YOUR_PUBLIC_BACKEND_URL',\n  N8N_API_SECRET: 'REPLACE_WITH_N8N_API_SECRET',\n} }];\n"
       },
       "name": "Config (Backend)",
       "type": "n8n-nodes-base.code",

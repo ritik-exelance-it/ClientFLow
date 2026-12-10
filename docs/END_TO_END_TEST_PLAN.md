@@ -6,11 +6,14 @@
 - Use an authorized test mailbox and Slack test channel.
 - Do not use a real customer recipient.
 - Configure separate strong N8N API and webhook secrets.
+- Confirm the FastAPI URL is reachable from the n8n runtime. Use a tunnel only if there is no
+  private-network or public HTTPS route.
 
 ## Procedure
 
 1. Start FastAPI and call `GET /health`.
-2. Import `n8n/client_intake_workflow.json` and `n8n/phase7_modified_workflow.json`.
+2. Import `n8n/client_intake_workflow.json` and `n8n/phase7_modified_workflow.json`. The exports
+   contain placeholders; configure the backend URL and secrets in their config nodes.
 3. Configure `BACKEND_BASE_URL`, both secrets, the Phase 7 workflow ID, and Slack credentials/placeholders.
 4. Re-select Google, HubSpot, OpenRouter, Gmail, and Slack credentials in n8n.
 5. Activate and open the intake form production/test URL.

@@ -1,282 +1,347 @@
 # ClientFlow
 
-AI-powered client onboarding and proposal automation: **one client submission → validated backend
-processing → centralized client record → automated proposal generation → proposal delivered by email
-→ Airtable updated with final status.**
+ClientFlow helps a consulting or services team turn a new-project inquiry into a tracked proposal
+workflow. A client submits a form, the backend validates and records the request, and the proposal
+automation prepares and emails a document. The team can follow the request and proposal status in
+Airtable, receive an internal Slack notification, and use an Excel reporting copy.
 
-There is **no custom frontend**. The n8n Form Trigger is the client-facing form. FastAPI is the
-business-logic and integration layer. Airtable is the central source of truth. An existing Phase 7
-n8n workflow generates and delivers the proposal.
+It combines a FastAPI backend with two ready-to-import n8n workflow exports. There is no separate
+web application: the n8n form is the client-facing intake page. Airtable is the system of record;
+Excel is a local reporting copy.
 
-```
-Client → n8n Form Trigger → n8n HTTP Request → FastAPI
-  → Pydantic validation → Airtable (create) → Excel reporting + Slack notify
-  → FastAPI 201 { client_id, airtable_record_id, integrations }
-  → n8n IF (success & not duplicate) → Execute Sub-workflow → Phase 7
-  → AI proposal → HubSpot → Google Docs → Google Drive (PDF) → Gmail
-  → Phase 7 status callbacks → FastAPI → Airtable status update
-```
+## What it solves
 
----
+Without a coordinated intake process, project details can arrive through email or chat, get copied
+manually into a CRM, and be lost between qualification and proposal delivery. ClientFlow provides a
+repeatable path:
 
-## What's in this folder
+1. Capture a consistent set of client and project fields.
+2. Validate the submission and give it a unique Client ID.
+3. Store the authoritative client record in Airtable.
+4. Notify the internal team in Slack and update a local Excel report.
+5. Start the existing n8n proposal workflow only for a new registration.
+6. Record proposal progress and failures through authenticated callbacks.
 
-```
-clientflow/
-├── app/                      FastAPI backend
-│   ├── main.py               App factory, error handlers
-│   ├── config.py             Settings (env vars, secrets)
-│   ├── constants.py          Airtable field names + status values
-│   ├── exceptions.py         Domain errors (AirtableError, SlackError, …)
-│   ├── api/v1/               Routers + endpoints (clients, webhooks, health)
-│   ├── models/               Pydantic v2 models (client, webhook, responses)
-│   ├── services/             Business orchestration (airtable, excel, slack, client)
-│   ├── integrations/         Thin external clients (Airtable HTTP, Slack HTTP, OpenPyXL)
-│   ├── security/             Shared-secret header auth
-│   └── utils/                Client ID + idempotency + logging (with secret redaction)
-├── tests/                    69 tests (no real credentials; respx + temp files)
+Typical use: an agency or consultancy receives an inquiry for a software, automation, or AI project.
+The team gets one CRM record and notification, then can track whether the proposal is being prepared,
+generated, sent, or failed. The proposal-generation services and their credentials are supplied by
+the connected n8n workflow; ClientFlow coordinates the intake and status tracking.
 
-├── docs/                     architecture, api_contracts, airtable_setup, deployment
-├── data/                     Excel reporting workbook & Callback Events (created at runtime, git-ignored)
-├── .env.example              Environment template (no real secrets)
-├── requirements.txt          Pinned dependencies
-└── pyproject.toml            Ruff + pytest config
+## How a request moves through the system
+
+```text
+Client
+  -> n8n intake form
+  -> FastAPI validation and duplicate check
+  -> Airtable client record (source of truth)
+  -> Excel reporting copy + Slack notification
+  -> n8n proposal workflow
+  -> AI proposal -> HubSpot -> Google Docs/Drive PDF -> Gmail
+  -> authenticated status callbacks -> Airtable + Excel status update
 ```
 
-> The original Phase 7 export (`[PHASE-7] … .json` in the workspace root) is **never modified** by
-> this project. The modified version is generated into `n8n/phase7_modified_workflow.json`.
+| Stage | What changes |
+|---|---|
+| Client submits the form | Required fields are validated. A new request receives a `Client ID`; an idempotency key protects against retry duplicates. |
+| Registration succeeds | Airtable is written first with `Submission Status = Registered` and `Proposal Status = Pending`. Excel and Slack are attempted as secondary integrations. |
+| Proposal workflow starts | `proposal_started` changes the proposal status to `Processing`. |
+| Proposal is generated | `proposal_generated` changes it to `Generated` and records the proposal URL when supplied. |
+| Email succeeds | `proposal_sent` changes it to `Sent`. Sent is terminal so a late callback cannot undo a successful delivery. |
+| A proposal or email step fails | `proposal_failed` or `email_failed` changes it to `Failed` and stores available error details. |
 
----
+Callbacks include the Client ID and Airtable record ID so the backend can verify that the event refers
+to the right record. Each callback has an `event_id`: SQLite persistence prevents a repeated event
+from being applied twice, and retryable failures release the reservation. Events that would regress
+a newer status are acknowledged as ignored. Airtable remains authoritative; Excel status updates are
+best-effort.
 
-## Step 0: Prepare your Windows environment
+## Services and what they contribute
 
-Open **PowerShell** and start in the workspace folder:
+| Service | Role in ClientFlow |
+|---|---|
+| FastAPI + Pydantic | API, request validation, business rules, structured responses, and health check. |
+| n8n | Client form, workflow orchestration, proposal steps, and lifecycle callbacks. |
+| Airtable | Central client record and proposal lifecycle status; the source of truth. |
+| Excel / OpenPyXL | Downloadable local reporting copy keyed by Client ID; not a shared database. |
+| Slack | Internal new-client alert. Its failure is reported as a warning and does not undo an Airtable registration. |
+| OpenRouter | AI model access used by the connected proposal workflow. |
+| HubSpot | Contact create/update in the existing proposal workflow. |
+| Google Docs and Drive | Proposal document creation and PDF output in the existing workflow. |
+| Gmail | Proposal delivery in the existing workflow. |
+
+Provider accounts, n8n credentials, and permissions are managed in their respective services. They
+are not included in this repository.
+
+## Authentication and why it is used
+
+ClientFlow uses two independent **shared-secret headers** between n8n and FastAPI. It does not use
+OAuth or user accounts. The secrets make sure that only a workflow configured with the matching
+value can register clients or report proposal events.
+
+| Request | Header | Backend setting |
+|---|---|---|
+| Client API routes (`/api/v1/clients...`) | `X-N8N-Api-Secret` | `N8N_API_SECRET` |
+| Proposal callback (`/api/v1/webhooks/n8n/proposal-status`) | `X-Webhook-Secret` | `N8N_WEBHOOK_SECRET` |
+| Health check (`/health`) | None | Public liveness check only |
+
+Use a different randomly generated value for each secret. The backend compares secrets in constant
+time, refuses the default `replace_me` value, and keeps secret settings redacted. Keep real values in
+the ignored `.env` file and the n8n credential/configuration store, never in source control or
+screenshots. The `Idempotency-Key` header is for retry deduplication; it is not an authentication
+secret.
+
+The workflow exports in this repository contain placeholders, not usable credentials. If an earlier
+copy with real values was ever committed or shared, rotate those values: replacing them in the
+current files does not revoke them.
+
+## Quick start
+
+### Requirements
+
+- Python 3.13.
+- An Airtable base and Personal Access Token with record read/write access.
+- An n8n instance to import and run the provided workflows.
+- A Slack bot token is required by the current backend dependency wiring; a channel is needed for
+  internal notifications. See
+  [user scenarios and edge cases](docs/USER_EDGE_CASES.md#current-slack-configuration-caveat).
+- For proposal generation: the provider accounts and credentials already used by the proposal
+  workflow (OpenRouter, HubSpot, Google Docs/Drive, Gmail).
+
+### 1. Get the code and install dependencies
+
+The Python project is in the `clientflow` directory. From the root of a cloned repository, enter
+that directory:
+
+**Windows PowerShell**
 
 ```powershell
-cd "E:\AI_Internship\phase_projects\backend + api"
-py -0p
-```
-
-You need the **3.13** Python entry. If it is missing, install Python 3.13 from python.org or the
-Microsoft Store, then reopen PowerShell. Confirm it:
-
-```powershell
-py -3.13 --version
-```
-
-You will also need:
-
-- An n8n instance (Cloud or self-hosted).
-- An Airtable account and a `ClientFlow` base.
-- A Slack app and bot token only if Slack notifications are required.
-- The existing Phase 7 workflow JSON and its Google/HubSpot/OpenRouter credentials.
-
----
-
-## Step 1: Create the backend environment
-
-Run these commands from the workspace folder:
-
-```powershell
-cd "E:\AI_Internship\phase_projects\backend + api\clientflow"
-py -3.13 -m venv --clear .venv
+Set-Location .\clientflow
+py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-If PowerShell blocks activation, allow scripts for the current process only:
+**Ubuntu / Linux**
+
+```bash
+cd ./clientflow
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+If PowerShell blocks activation, allow it for the current terminal only:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 ```
 
-Create the local configuration file:
+### 2. Configure the backend
+
+Edit `.env` and set:
+
+- `N8N_API_SECRET` and `N8N_WEBHOOK_SECRET` to two different random values. Generate each with:
+  `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+- `AIRTABLE_API_TOKEN` and `AIRTABLE_BASE_ID`; see [Airtable setup](docs/airtable_setup.md).
+- `AIRTABLE_TABLE_NAME`, normally `Clients`.
+- `SLACK_BOT_TOKEN` is required by the current backend wiring; `SLACK_CHANNEL_ID` is required for
+  Slack notifications to succeed. Without a channel, registration is expected to continue with a
+  Slack warning.
+
+The Airtable `Clients` table must use the exact field names and types in
+[the Airtable schema guide](docs/airtable_setup.md). The workbook and callback database are created
+under `data/` on first use. Their paths can be changed with `EXCEL_FILE_PATH` and
+`CALLBACK_EVENT_STORE_PATH`.
+
+### 3. Start and check the API
+
+Run these commands from `clientflow` (the directory that contains `app/`):
 
 ```powershell
-Copy-Item .env.example .env
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Edit `.env`:
-- `N8N_API_SECRET` and `N8N_WEBHOOK_SECRET`: generate strong values:
-  ```powershell
-  python -c "import secrets;print(secrets.token_urlsafe(32))"
-  ```
-  Use one for `N8N_API_SECRET` (intake → backend) and a different one for `N8N_WEBHOOK_SECRET`
-  (Phase 7 → callback). Keep them; you'll paste them into n8n later.
-- `AIRTABLE_API_TOKEN`, `AIRTABLE_BASE_ID`, `AIRTABLE_TABLE_NAME` — see [docs/airtable_setup.md](docs/airtable_setup.md).
-- `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID` — optional; see [docs/n8n_setup.md](docs/n8n_setup.md).
-- `BACKEND_BASE_URL` — the URL n8n can reach this service at (e.g. `http://127.0.0.1:8000` locally,
-  or your tunnel/prod URL).
+The same command works after activating the virtual environment on Linux. Check:
 
-### Run it
-
-Run this from the `clientflow` folder (the folder containing `app\`):
-
-```powershell
-cd "E:\AI_Internship\phase_projects\backend + api\clientflow"
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-- API docs: <http://127.0.0.1:8000/docs>
 - Health: <http://127.0.0.1:8000/health>
+- Interactive API documentation: <http://127.0.0.1:8000/docs>
 
-### Run tests (no real credentials needed)
+Starting Uvicorn from the repository parent instead of `clientflow` can produce
+`ModuleNotFoundError: No module named 'app'`. Change to `clientflow` first.
+
+### 4. Import the ready-to-use n8n workflows
+
+Import these exported workflows from `n8n/` into your n8n instance:
+
+1. [`client_intake_workflow.json`](n8n/client_intake_workflow.json) — client form, registration,
+   duplicate gate, and proposal-workflow trigger.
+2. [`phase7_modified_workflow.json`](n8n/phase7_modified_workflow.json) — proposal workflow trigger,
+   existing proposal steps, and status callbacks.
+
+There is no workflow-generation or build step. After importing:
+
+1. In the intake workflow's `Config (Backend)` node, set the reachable backend base URL and
+   `N8N_API_SECRET`.
+2. In the proposal workflow's `Callback Config` node, set the same reachable backend URL and
+   `N8N_WEBHOOK_SECRET`.
+3. Select the imported proposal workflow in the intake workflow's sub-workflow node.
+4. Re-select the provider credentials for your n8n instance where required, then activate/publish
+   both workflows.
+
+The two workflow secrets must match the corresponding values in `.env`; do not use the same secret
+for both directions. n8n exports cannot carry your local provider credentials from one instance to
+another, so you must select your own credentials after import.
+
+### 5. Submit a safe test request
+
+Use an authorized test mailbox and a test Airtable base. Example intake body:
+
+```json
+{
+  "client_name": "Jordan Lee",
+  "company_name": "Example Studio",
+  "email": "jordan.lee@example.com",
+  "project_goals": "Create a support assistant to answer common product questions.",
+  "budget": 150000
+}
+```
+
+The intake workflow generates an `Idempotency-Key` for the HTTP registration request. Direct API
+callers should provide a stable key when they may retry; if omitted, the backend generates a new key
+for that request. After submitting the form, verify the Airtable record, the optional Slack
+notification, the local Excel row, and the proposal callbacks. The complete controlled
+end-to-end checklist is in [the end-to-end test plan](docs/END_TO_END_TEST_PLAN.md).
+
+## Does this need a tunnel?
+
+Only if n8n cannot otherwise reach the FastAPI server. The URL in the workflow must be reachable
+**from the n8n runtime**, not just from your own browser.
+
+- If FastAPI is already deployed on Ubuntu behind a public HTTPS domain/reverse proxy, use that URL;
+  no ngrok tunnel is needed.
+- If FastAPI and n8n share a private network, use the backend's private/service address. In Docker,
+  `127.0.0.1` inside n8n usually means the n8n container itself, not the backend host.
+- If n8n is remote (for example on an Ubuntu server) and FastAPI runs on your development computer,
+  a tunnel such as ngrok can expose the local port temporarily. A Cloudflare Tunnel to the n8n UI
+  does not expose a separate FastAPI process unless it is configured to forward to that process.
+
+### Temporary ngrok setup
+
+1. Start FastAPI locally on port `8000`.
+2. Install ngrok using its official instructions and configure its authentication token locally.
+   Never paste that token into this repository.
+3. In a second terminal, run:
+
+   ```powershell
+   ngrok http 8000
+   ```
+
+4. Copy the HTTPS forwarding address shown by ngrok. Use it as the backend URL in both n8n workflow
+   config nodes, without adding API paths.
+5. Keep ngrok running while n8n sends requests. If the free URL changes after restart, update both
+   workflow nodes again.
+
+A tunnel makes the local API reachable from the internet. Use strong secrets, test data, and a
+temporary development environment; prefer a protected HTTPS deployment for production. See
+[deployment notes](docs/deployment.md).
+
+## API at a glance
+
+All API paths except `/health` require the applicable shared-secret header.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/clients` | Register a client; supports idempotent retries. |
+| `GET` | `/api/v1/clients` | List clients with pagination. |
+| `GET` | `/api/v1/clients/{client_id}` | Retrieve a client. |
+| `PATCH` | `/api/v1/clients/{client_id}` | Update client fields or status. |
+| `POST` | `/api/v1/webhooks/n8n/proposal-status` | Accept a proposal lifecycle callback. |
+| `GET` | `/health` | Public liveness check. |
+
+The example request above creates a record with this response shape (IDs are illustrative):
+
+```json
+{
+  "success": true,
+  "client_id": "CL-20260101-ABC123",
+  "airtable_record_id": "recExample123456",
+  "submission_status": "registered",
+  "proposal_status": "pending",
+  "integrations": {
+    "airtable": { "status": "success" },
+    "excel": { "status": "success" },
+    "slack": { "status": "success" }
+  },
+  "message": "Client registered successfully"
+}
+```
+
+Full request/response fields, status codes, and callback examples are in
+[the API contracts](docs/api_contracts.md).
+
+## Example files
+
+The repository includes sanitized, synthetic examples to show the report and callback-state formats:
+
+- [Example Excel report](data/examples/clientflow_demo.xlsx)
+- [Example callback SQLite database](data/examples/callback_events_demo.sqlite3)
+
+These are samples only and are not used by the running application. Runtime files
+(`data/clientflow_reports.xlsx` and `data/callback_events.sqlite3`) are local and git-ignored; do
+not replace them with customer data in a public commit.
+
+## Repository map
+
+| Path | What it contains / how it is used |
+|---|---|
+| `app/` | FastAPI application and ClientFlow business logic. |
+| `app/api/v1/endpoints/` | Client routes, proposal callbacks, and health route. |
+| `app/models/` | Pydantic request, response, and callback schemas. |
+| `app/services/` | Registration, Airtable/Excel/Slack orchestration, and callback lifecycle rules. |
+| `app/integrations/` | Airtable and Slack HTTP clients plus Excel workbook read/write. |
+| `app/security/` | Shared-secret header authentication. |
+| `app/utils/` | Client ID generation, logging/redaction, and persistent callback-event deduplication. |
+| `n8n/` | The two ready-to-import workflow JSON exports; no builder is required. |
+| `docs/` | Architecture, API/schema guidance, deployment, verification, and engineering trackers. Start at [docs/README.md](docs/README.md). |
+| `tests/` | Pytest unit/integration tests using mocks and temporary files; includes optional Airtable verification utilities. |
+| `data/` | Local runtime reports/database are ignored by Git; `data/examples/` contains tracked synthetic samples. |
+| `.env.example` | Safe configuration template. Copy to `.env` and add deployment-specific values. |
+| `requirements.txt` | Python runtime and test dependencies. |
+| `pyproject.toml` | Pytest and Ruff configuration. |
+
+## Testing and verification
+
+From `clientflow/` with the virtual environment active:
 
 ```powershell
 pytest
-```
-
-All 69 tests pass with mocked Airtable/Slack and a temp Excel file. Lint/format:
-
-```powershell
 ruff check app tests
-ruff format app tests
 ```
 
----
+Tests use mocks and temporary files; they do not call live Airtable, Slack, n8n, or proposal
+providers. The schema inspector is a separate read-only Airtable check and requires valid Airtable
+credentials. See [integration verification](docs/INTEGRATION_VERIFICATION.md) and the
+[latest audit](docs/FINAL_AUDIT_REPORT.md) for what has and has not been tested live.
 
-## 2. Set up Airtable
+## Important operating limits
 
-Follow [docs/airtable_setup.md](docs/airtable_setup.md): create a base `ClientFlow`, a table
-`Clients` with the exact field names/types listed there, create a Personal Access Token, and put the
-token + base ID into `.env`.
+- Airtable is the source of truth. Excel is a reporting copy on the backend host and uses
+  process-local locking; it is intended for a single backend instance.
+- Use one backend worker unless the deployment has shared persistent callback storage and has
+  addressed Excel's single-process constraint.
+- Shared-secret authentication is simple service-to-service authentication, not per-user
+  authorization. Protect the API with HTTPS and network controls; the callback has no HMAC or
+  timestamp replay window.
+- A `200 duplicate` registration is an idempotent retry; the intake workflow should not start a
+  second proposal for it.
+- If Airtable registration fails, the request fails. Excel and Slack failures are non-blocking and
+  appear as integration warnings.
 
----
+## Documentation
 
-## 3. Import and configure the n8n workflows
-
-The workflow JSONs are already generated in `n8n/` (regenerate anytime with
-`python n8n/build_workflows.py`).
-
-1. Import **`n8n/client_intake_workflow.json`** into n8n.
-2. Import **`n8n/phase7_modified_workflow.json`** into n8n (keep your existing Phase 7 too; this is a copy).
-3. Follow [docs/n8n_setup.md](docs/n8n_setup.md) to configure the few node values:
-   - Intake `Config (Backend)`: set `BACKEND_BASE_URL` and `N8N_API_SECRET`.
-   - Phase 7 `Callback Config`: set `backend_webhook_url` and `n8n_webhook_secret`.
-   - Intake `Trigger Phase 7 Proposal`: select the imported Phase 7 workflow; turn **off** "Wait for
-     Sub-Workflow Completion".
-   - Re-select Google/HubSpot/OpenRouter/Slack credentials on the Phase 7 nodes if n8n shows them unset.
-   - Slack failure node: select credential + channel.
-   - Form Trigger: set **Respond When = Workflow Finishes** and the completion message (see
-     [docs/n8n_setup.md](docs/n8n_setup.md)).
-4. Publish/activate both workflows.
-
-If you'd rather modify your existing Phase 7 by hand, use [n8n/workflow_setup.md](n8n/workflow_setup.md).
-
----
-
-## 4. End-to-end test
-
-Once backend + Airtable + n8n are configured:
-
-1. Open the intake Form Trigger **Production URL** (or Test URL while building).
-2. Submit the example:
-   - Client Name: `Rahul Sharma`
-   - Company Name: `ABC Technologies`
-   - Email: `rahul@example.com`
-   - Project Goals: `We need an AI-powered customer support platform that handles FAQs and escalations.`
-   - Budget: `150000`
-3. The form acknowledges receipt. Then verify, in order:
-   - Airtable `Clients` table has a new row with    `Submission Status = Registered`,
-   `Proposal Status = Pending`, `Excel Status = Success`, `Slack Status = Success`.
-   - The Slack channel received the `NEW CLIENT SUBMISSION` notification (budget shown as `₹1,50,000`).
-   - The local Excel workbook (`data/clientflow_reports.xlsx`) has the new client row.
-   - Phase 7 executed (check n8n Executions): HubSpot contact created/updated, Google Doc proposal
-     created from the template, PDF generated, email sent to `rahul@example.com`.
-   - Airtable `Proposal Status` progresses: `Processing` → `Generated` → `Sent` (with `Proposal URL`),
-     and `Last Event` / `Execution ID` are filled in.
-   - The Excel row's `Proposal Status` mirrors Airtable.
-4. Retry test: re-submit the form with the same `Idempotency-Key` behavior is automatic (each new form
-   submission gets a new key). To test an HTTP retry, manually re-run the intake HTTP Request node —
-   FastAPI returns `submission_status: "duplicate"` and Phase 7 is **not** re-triggered (no duplicate
-   proposal email).
-
-> The n8n workflows are **not** tested against your live n8n instance (I can't access it). The backend
-> is integration-tested with mocks; the live end-to-end run is the final step you perform above.
-
----
-
-## API quick reference
-
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| POST | `/api/v1/clients` | `X-N8N-Api-Secret` + `Idempotency-Key` | Register a client |
-| GET | `/api/v1/clients` | `X-N8N-Api-Secret` | List clients (paginated) |
-| GET | `/api/v1/clients/{client_id}` | `X-N8N-Api-Secret` | Get one client |
-| PATCH | `/api/v1/clients/{client_id}` | `X-N8N-Api-Secret` | Update client fields/status |
-| POST | `/api/v1/webhooks/n8n/proposal-status` | `X-Webhook-Secret` | Phase 7 status callback |
-| GET | `/health` | none | Liveness |
-
-Full request/response shapes: [docs/api_contracts.md](docs/api_contracts.md).
-
----
-
-## How idempotency works (short version)
-
-The intake workflow generates an `idempotency_key` and sends it in the `Idempotency-Key` header. If
-n8n retries the HTTP request after a timeout, FastAPI finds the existing Airtable record by that key
-and returns it as a `duplicate` (HTTP 200). The intake `IF` skips Phase 7 for duplicates, so retries
-never create a second client record or a second proposal email. Limitations (multi-worker race,
-in-memory event dedup) are documented in [docs/architecture.md](docs/architecture.md).
-
----
-
-## Status of each deliverable
-
-| Item | Status |
-|---|---|
-| FastAPI backend (all 6 endpoints) | Implemented |
-| Pydantic v2 request/response models | Implemented |
-| Airtable integration (create/get/list/update, retry, pagination) | Implemented, mock-tested |
-| Excel reporting (OpenPyXL, locking, dedup, status sync) | Implemented, tested |
-| Slack `chat.postMessage` (INR formatting) | Implemented, mock-tested |
-| Client ID + idempotency | Implemented, tested |
-| Callback handler (dedup, association check, stale-event protection) | Implemented, tested |
-| Security (shared secrets, constant-time, redaction, `.gitignore`) | Implemented |
-| n8n Client Intake workflow JSON | Implemented (awaiting live n8n import) |
-| Phase 7 modified workflow JSON + guide | Implemented (awaiting live n8n import) |
-| Automated tests | 69 passing (validation, Airtable, integrations, clients, webhooks, workflows) |
-| Docs (architecture, contracts, airtable, n8n, deployment, workflow guide) | Done |
-| Live end-to-end (real n8n + Google/HubSpot/Airtable) | Awaiting your credentials + run |
-
----
-
-## Troubleshooting
-
-- **401 from `/clients`**: wrong/missing `X-N8N-Api-Secret`, or the `.env` secret doesn't match the
-  n8n `Config (Backend)` value.
-- **422 from `POST /api/v1/clients`**: the request must be a JSON object with `client_name`,
-  `company_name`, `email`, `project_goals`, and positive numeric `budget`. In the intake workflow,
-  `Normalize & Build Request` must keep `request_body` as an object (not `JSON.stringify(...)`); inspect
-  the HTTP Request node's error response for field-level validation details.
-- **502 `AIRTABLE_ERROR`**: check `AIRTABLE_API_TOKEN`, `AIRTABLE_BASE_ID`, table name, and that the
-  Airtable select options (`Submission Status`, `Proposal Status`) exist.
-- **`slack` warning but 201**: Slack failed; registration still succeeded. Check the bot token and
-  that the bot is in the channel.
-- **Callback `ignored`**: a newer state already exists (e.g. `Sent`). This is the stale-event guard
-  working as designed.
-- **Callback `client_not_found` (404)**: the `airtable_record_id` doesn't exist, or its `Client ID`
-  field doesn't match the callback's `client_id`.
-- **Form hangs**: turn off "Wait for Sub-Workflow Completion" in the intake Execute Sub-workflow node.
-- **`[WinError 10048]` / port 8000 already in use**: another process is already listening on that
-  port. If ClientFlow is already running, keep using it instead of starting a second copy. Otherwise,
-  identify the listener in PowerShell with
-  `Get-NetTCPConnection -LocalPort 8000 -State Listen | Select-Object LocalAddress,OwningProcess`.
-  Stop it only if you recognize it and intend to stop that service. Or run ClientFlow on port 8001:
-  `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001`. If using Cloudflare Tunnel
-  to expose this local backend, point the tunnel to `http://127.0.0.1:8001` and update both n8n
-  workflow URLs to the resulting tunnel URL.
-- **`ModuleNotFoundError: No module named 'app'`**: Uvicorn was started outside the `clientflow`
-  folder. Run `cd "E:\AI_Internship\phase_projects\backend + api\clientflow"` first, then start it
-  with the command in **Run it** above. From the workspace parent folder, the equivalent is
-  `.\clientflow\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir .\clientflow --reload --host 127.0.0.1 --port 8000`.
-
----
-
-## Tech stack
-
-Python 3.13 · FastAPI · Pydantic v2 · HTTPX · OpenPyXL · Pytest · Ruff · Airtable Web API · Slack API ·
-n8n (Form Trigger, HTTP Request, Execute Sub-workflow, Execute Sub-workflow Trigger) · existing
-Phase 7 (OpenRouter, HubSpot, Google Docs/Drive, Gmail).
+Use [the documentation index](docs/README.md) to find the architecture, exact Airtable schema, API
+contracts, [user scenarios and edge cases](docs/USER_EDGE_CASES.md), deployment guidance,
+end-to-end checks, and engineering status reports.

@@ -590,7 +590,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Edit these two values, then save.\nreturn [{ json: {\n  backend_webhook_url: 'https://refresh-bonfire-runny.ngrok-free.dev',\n  n8n_webhook_secret: '1wKk6xnUz6qpp2zJrV4QGYnId3GfcM6LLOUvZqvbWfc',\n} }];\n"
+        "jsCode": "// Edit these two values, then save.\nreturn [{ json: {\n  backend_webhook_url: 'https://YOUR_PUBLIC_BACKEND_URL',\n  n8n_webhook_secret: 'REPLACE_WITH_N8N_WEBHOOK_SECRET',\n} }];\n"
       },
       "name": "Callback Config",
       "type": "n8n-nodes-base.code",
