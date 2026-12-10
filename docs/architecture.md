@@ -36,7 +36,7 @@ HTTP Request callbacks  →  FastAPI  POST /api/v1/webhooks/n8n/proposal-status
 | Component | Responsibility |
 |---|---|
 | `n8n/client_intake_workflow.json` | Form Trigger, normalize + idempotency key, HTTP Request to FastAPI, IF gate, Execute Sub-workflow, Slack failure notify |
-| `n8n/phase7_modified_workflow.json` | Execute Sub-workflow Trigger + Map Input Fields, then the unchanged AI/HubSpot/Google/Gmail logic, plus 5 status-callback HTTP nodes |
+| `n8n/phase7_modified_workflow.json` | Execute Sub-workflow Trigger + Map Input Fields, proposal logic, plus 5 status-callback HTTP nodes |
 | FastAPI `app/` | Validation, Client ID + idempotency, Airtable/Excel/Slack orchestration, callback handling |
 | Airtable `ClientFlow` / `Clients` | Central record store + proposal lifecycle status |
 | Local Excel workbook | Reporting copy (single-instance only) |
@@ -102,6 +102,9 @@ See the README for the full tree. Key separation:
 
 - **Implemented**: full backend, integrations, n8n workflow exports.
 - **Unit tested**: Pydantic validation, Client ID.
-- **Integration tested with mocks**: Airtable, Slack, Excel, all endpoints, webhook callbacks, workflow JSON (69 tests).
-- **Awaiting real credentials**: Airtable Base + PAT, Slack bot token, n8n instance + secrets.
-- **Awaiting live n8n execution**: end-to-end form → proposal → email (requires the user's n8n + Google/HubSpot/OpenRouter credentials already in Phase 7).
+- **Mock/integration tested**: Airtable, Slack, Excel, endpoints, webhook callbacks, and workflow
+  structure. The current suite has 71 passing tests; see [the final audit](FINAL_AUDIT_REPORT.md).
+- **Airtable schema**: the read-only schema inspection was previously completed; a live record write
+  was not part of that check.
+- **Not live-verified**: Slack, importing/executing workflows in a user's n8n instance, and the full
+  proposal/email path (requires that instance's provider credentials).

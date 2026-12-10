@@ -25,10 +25,17 @@ coverage.xml
 venv/
 env/
 
-# --- ClientFlow runtime data (Excel report is a local artifact) ---
+# --- ClientFlow runtime data ---
+# Runtime reports and callback state can contain customer and execution data.
 data/*.xlsx
 data/*.tmp
+data/*.sqlite3
+data/*.db
 !data/.gitkeep
+# Synthetic, sanitized examples are intentionally tracked.
+!data/examples/
+!data/examples/*.xlsx
+!data/examples/*.sqlite3
 
 # --- OS / editor ---
 .DS_Store

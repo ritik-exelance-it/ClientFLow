@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 WORKFLOW_DIR = Path(__file__).resolve().parents[1] / "n8n"
@@ -83,3 +84,21 @@ def test_phase7_workflow_replaced_trigger_and_callbacks():
         assert "JSON.stringify({" in body
         assert "occurred_at: $now.toISO()" in body
         assert "{{ $now.toISO() }}" not in body
+
+
+def test_workflow_exports_require_deployment_configuration():
+    intake = _load_intake_workflow()
+    phase7 = _load("phase7_modified_workflow.json")
+    exports = (json.dumps(intake), json.dumps(phase7))
+
+    for blob in exports:
+        assert "https://YOUR_PUBLIC_BACKEND_URL" in blob
+        assert "ngrok-free.dev" not in blob
+        assert "trycloudflare.com" not in blob
+        assert not re.search(
+            r"""(?:N8N_API_SECRET|n8n_webhook_secret)\s*:\s*['"](?!REPLACE_WITH_)[^'"]+['"]""",
+            blob,
+        )
+
+    assert "REPLACE_WITH_N8N_API_SECRET" in exports[0]
+    assert "REPLACE_WITH_N8N_WEBHOOK_SECRET" in exports[1]

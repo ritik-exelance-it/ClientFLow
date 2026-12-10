@@ -1,63 +1,75 @@
-# Deployment
+# Deployment and connectivity
 
-## Local (development)
+ClientFlow's backend must be reachable by the n8n instance that sends intake requests and proposal
+callbacks. Use an internal service address when both services share a private network, or a protected
+HTTPS address when they do not.
+
+## Local development
+
+From the repository root, enter `clientflow/`, create a virtual environment, install dependencies,
+and copy `.env.example` to `.env`. The complete Windows and Ubuntu commands are in the
+[project README](../README.md#quick-start).
+
+Start the API from the `clientflow` directory:
 
 ```bash
-cd clientflow
-py -3.13 -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env      # then edit values
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-- Docs: <http://127.0.0.1:8000/docs>
-- Health: <http://127.0.0.1:8000/health>
+Check `GET /health`; use `/docs` for the interactive API reference during development. Do not expose
+the interactive docs publicly unless the deployment intentionally protects them.
 
-Run tests: `pytest` (no real credentials needed). Lint/format: `ruff check app tests` / `ruff format app tests`.
+## Ubuntu or Linux server
 
-## `.env` checklist
-
-- `N8N_API_SECRET` and `N8N_WEBHOOK_SECRET`: generate with
-  `python -c "import secrets;print(secrets.token_urlsafe(32))"` and set the **same** values in n8n
-  (intake `Config (Backend)` and Phase 7 `Callback Config`).
-- `AIRTABLE_API_TOKEN`, `AIRTABLE_BASE_ID`: see `docs/airtable_setup.md`.
-- `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`: see `docs/n8n_setup.md` (the backend only sends Slack
-  notifications; if Slack is unconfigured, registration still succeeds with a `slack` warning).
-- `BACKEND_BASE_URL`: the URL n8n can reach this service at.
-
-## Production notes
-
-- Run behind a reverse proxy (HTTPS) and a process manager. Example with `uvicorn` workers (single
-  worker recommended — see idempotency limitations in `docs/architecture.md`):
-
-  ```bash
-  uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
-  ```
-
-  If you need multiple workers, enable Airtable upsert (`docs/airtable_setup.md`) for stronger
-  idempotency, and move callback dedup to a shared store (e.g. Redis) — the in-process dedup is per
-  worker.
-
-- **Excel reporting is single-instance.** The OpenPyXL workbook uses a process-local lock. For
-  multi-instance deployments, give each instance its own workbook, or replace the Excel store with a
-  shared reporting sink. Airtable remains the source of truth regardless.
-
-- Secrets: load from your secret manager / environment, never committed. `SecretStr` redaction covers
-  logs, but do not log raw request bodies.
-
-- CORS: disabled by default. Enable only if a browser client must call the API directly (n8n calls do
-  not require CORS).
-
-- **Do not deploy publicly without approval.** Restrict `/clients` and the webhook with the shared
-  secrets and put the service behind a private network / VPN that n8n can reach.
-
-## Updating the n8n workflows after code changes
-
-If you change endpoint paths or secrets, regenerate the workflow JSON:
+Use a process manager (for example systemd or a container runtime) and put the API behind a
+reverse proxy with HTTPS. Bind Uvicorn to localhost when the reverse proxy runs on the same host:
 
 ```bash
-python n8n/build_workflows.py
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Then re-import into n8n and reconfigure the `REPLACE_...` values and credentials.
+If a container or separate host must connect directly, bind to the appropriate private interface
+and restrict access with firewall/network rules. Do not expose an unauthenticated service port to
+the public internet.
+
+Set secrets through the host's environment/secret manager or a protected `.env` file. Do not place
+them in workflow exports, shell history, screenshots, or source control. The intake workflow's
+`Config (Backend)` node and proposal workflow's `Callback Config` node need the same public/internal
+backend URL and the matching respective secrets configured in the backend.
+
+## When a tunnel is needed
+
+A tunnel is only required when n8n cannot route to the backend directly. For example, if n8n runs on
+a remote Ubuntu/Docker host while FastAPI runs on a developer's laptop, ngrok can temporarily forward
+an HTTPS address to the laptop's local port:
+
+```bash
+ngrok http 8000
+```
+
+Keep the tunnel process running and set the current HTTPS address in both workflow config nodes.
+Free tunnel addresses may change after restart. A Cloudflare Tunnel configured for the n8n UI does
+not automatically expose a separate FastAPI service; each tunnel must target the service it is
+intended to reach. Step-by-step instructions and the security tradeoffs are in the
+[README tunnel section](../README.md#does-this-need-a-tunnel).
+
+## Storage and scaling notes
+
+- Airtable is the source of truth; the Excel workbook is a reporting copy stored on the backend
+  host. Its file lock is process-local, so keep a single backend instance unless the Excel integration
+  is replaced with shared storage.
+- Callback event deduplication is persisted in SQLite at `CALLBACK_EVENT_STORE_PATH`. Keep the file
+  on persistent storage. Any workers that handle callbacks must share the same database file.
+- Registration also uses Airtable upsert on the idempotency key. Still test retries and concurrent
+  requests in the target environment before scaling workers.
+- Shared-secret headers are not a replacement for TLS, a firewall, or network access controls.
+- The callback verifies the shared secret and event/record association, but does not implement an
+  HMAC signature or timestamp replay window.
+
+## Basic operational checks
+
+1. Verify `GET /health` from the backend host.
+2. Verify the backend URL from the n8n runtime, not only from a browser on your workstation.
+3. Use a test Airtable base, test mailbox, and separate strong API/webhook secrets.
+4. Confirm registration, Excel/Slack secondary statuses, all callbacks, and the final proposal URL.
+5. Review [the end-to-end test plan](END_TO_END_TEST_PLAN.md) before production use.
