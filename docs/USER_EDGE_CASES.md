@@ -1,8 +1,9 @@
 # User scenarios, edge cases, and actual system behavior
 
 This guide describes behavior implemented in the current repository. It is not a promise that
-ClientFlow handles every possible operational failure: live n8n/provider behavior depends on the
-credentials and permissions in your own environment.
+ClientFlow handles every operational failure: live n8n/provider behavior depends on your
+credentials and permissions. A controlled happy path succeeded on the earlier active workflows;
+the sanitized workflow exports now in the repository have not yet been imported and live-tested.
 
 ## What is implemented, and what provides it
 
@@ -12,6 +13,7 @@ credentials and permissions in your own environment.
 | Client ID | `app/utils/client_id.py` | Each new registration gets a generated ID in `CL-YYYYMMDD-XXXXXX` form. It is separate from Airtable's `rec...` record ID. |
 | Request authentication | FastAPI header dependencies and Python `secrets.compare_digest` in `app/security/authentication.py` | Client routes require `X-N8N-Api-Secret`; callbacks require a separate `X-Webhook-Secret`. |
 | Duplicate/retry handling | Intake workflow `Idempotency-Key`, per-key async lock, and Airtable `performUpsert` | Reusing a key returns the existing registration and prevents the intake workflow from launching another proposal for that duplicate. |
+| Intake HTTP failures | HTTP Request retries, `neverError` response handling, and registration gates in the intake workflow | Non-2xx backend responses and exhausted request errors route to failure notification; duplicates use a separate response path and are not reported as failures. |
 | Source-of-truth record | Airtable Web API through `httpx` in `app/integrations/airtable.py` and mapping/orchestration in `app/services/airtable_service.py` | Client and proposal data are stored centrally; Airtable failures block new registration. |
 | Reporting workbook | OpenPyXL in `app/integrations/excel.py` and `app/services/excel_service.py` | A local workbook row is keyed by Client ID and updated with callback proposal status. It is a reporting copy, not the database of record. |
 | Internal notification | Slack `chat.postMessage` through `httpx` in `app/integrations/slack.py` and `app/services/slack_service.py` | New-client alert includes the client, company, budget (INR-formatted), goals, and current statuses. |
@@ -76,6 +78,8 @@ For the API request fields and exact endpoint contracts, see [API contracts](api
 | Slack API call fails after Airtable succeeds | Registration remains successful; `integrations.slack.status` is `warning`, and finalization records `Slack Status = Failed` when possible. | Check bot token, `chat:write` permission, channel ID, and bot membership. There is no automatic notification retry queue. |
 | Airtable succeeds but the final status-field update fails | API still returns `201` for the newly created client and appends `"; Airtable status finalization pending"` to the message. The record may still show its initial `Received` and `Pending` values even if the response reports the registration outcome. | Inspect the Airtable record and retry/reconcile the status operationally; no background finalization job is implemented. |
 | Airtable registration succeeds but n8n cannot start the proposal workflow | Backend registration is already complete; this is a later workflow/orchestration failure, not a rollback of the client record. | Inspect the n8n execution and use its configured failure handling. A live n8n run is not guaranteed by backend tests. |
+| Backend returns a non-2xx response during intake | The HTTP node passes the response through; the registration check routes it to the failure notification instead of starting the proposal. | Inspect the HTTP response and n8n execution. The changed export is statically checked but this path has not been live-tested. |
+| Intake HTTP request times out or cannot reach the backend | The HTTP node retries up to three times, then continues to the failure notification when retries are exhausted. | Check backend reachability and execution details. The registration may have reached Airtable before the connection failed; replay a manual retry with the same idempotency key. |
 
 ### Current Slack configuration caveat
 
@@ -111,7 +115,7 @@ updates do not apply the callback transition-order guard.
 | Event arrives out of sequence (for example `proposal_started` after Generated) | HTTP `200`, `status: "ignored"`, `airtable_updated: false`; event is marked completed so the same stale callback is not retried indefinitely. |
 | Event points to a missing Airtable record or its `client_id` does not match that record | HTTP `404`, `status: "client_not_found"`; event reservation is released so a corrected/retried callback can be processed. |
 | Callback body has a missing field, unknown event, malformed datetime, or extra field | HTTP `422 VALIDATION_ERROR`; no lifecycle update. `occurred_at` is required and parsed as a datetime; naive values are treated as UTC. |
-| Callback secret is absent or wrong | HTTP `401`; callback is not processed. |
+| Callback secret is absent or wrong | With a configured non-placeholder secret, HTTP `401`; an unset secret returns `503`, and the default `replace_me` returns `500`. The callback is not processed. |
 | Airtable lookup or update fails | HTTP `502`, `status: "error"`; the reserved event is released so a retry using that event ID can be accepted. |
 | Excel status sync fails after Airtable update | Callback still returns accepted; the failure is logged and is not included in the callback acknowledgement. Airtable remains authoritative. |
 
@@ -123,6 +127,9 @@ such as “check n8n execution,” not a full provider stack trace.
 
 ### Callback persistence limits
 
+- Each workflow callback HTTP node retries three times. If all attempts fail, the n8n execution
+  records the failure and continues; there is no durable callback retry queue or automatic
+  reconciliation after the workflow finishes.
 - SQLite prevents reprocessing a completed `event_id` across restarts when the same persistent
   database file is retained.
 - A process crash after reserving an ID but before completing/releasing it can leave a `reserved`
@@ -156,6 +163,8 @@ treated as “no update” by the service. There is no delete-client route in th
 
 ## Cases not promised by the current system
 
+- Public anonymous-form abuse protection such as CAPTCHA, rate limiting, or per-user authorization.
+  Add these at the edge/application layer before publishing the form for unrestricted use.
 - Uniqueness by email/company/person: duplicate detection is by idempotency key, not email or
   company name.
 - Automatic retries/reconciliation queues for failed Excel or Slack writes.
@@ -164,8 +173,9 @@ treated as “no update” by the service. There is no delete-client route in th
 - Chronological callback checks based on `occurred_at`.
 - Automatic recovery/expiry of an event left `reserved` by a hard process crash.
 - Multi-user accounts/roles, OAuth login, or end-user authorization.
-- Live verification of your n8n credentials, model/provider availability, Google/HubSpot permissions,
-  or Gmail delivery. These require an authorized end-to-end test in your environment.
+- Live verification of the sanitized exports, your n8n credentials, model/provider availability,
+  Google/HubSpot permissions, or Gmail delivery. The earlier live happy path used the then-active
+  workflows; import and test the current exports in your environment.
 
 For installation and service setup, see the [project README](../README.md). For exact wire formats,
 see [API contracts](api_contracts.md); for a controlled external-service check, see the

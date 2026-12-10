@@ -28,15 +28,14 @@ def _check(provided: str | None, expected: str) -> None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service secret not configured"
         )
-    if not provided or not secrets.compare_digest(provided, expected):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing secret"
-        )
-    # Mitigate trivial default secret in non-development environments.
     if expected == "replace_me":
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Default secret in use; configure N8N_API_SECRET / N8N_WEBHOOK_SECRET",
+            detail="Default secret in use; configure the service secret",
+        )
+    if not provided or not secrets.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing secret"
         )
 
 

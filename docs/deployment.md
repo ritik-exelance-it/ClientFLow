@@ -6,11 +6,11 @@ HTTPS address when they do not.
 
 ## Local development
 
-From the repository root, enter `clientflow/`, create a virtual environment, install dependencies,
-and copy `.env.example` to `.env`. The complete Windows and Ubuntu commands are in the
-[project README](../README.md#quick-start).
+From the cloned repository root (the directory containing `app/`, `n8n/`, and `.env.example`),
+create a virtual environment, install dependencies, and copy `.env.example` to `.env`. The complete
+Windows and Ubuntu commands are in the [project README](../README.md#quick-start).
 
-Start the API from the `clientflow` directory:
+Start the API from the repository root:
 
 ```bash
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
@@ -32,10 +32,13 @@ If a container or separate host must connect directly, bind to the appropriate p
 and restrict access with firewall/network rules. Do not expose an unauthenticated service port to
 the public internet.
 
-Set secrets through the host's environment/secret manager or a protected `.env` file. Do not place
-them in workflow exports, shell history, screenshots, or source control. The intake workflow's
-`Config (Backend)` node and proposal workflow's `Callback Config` node need the same public/internal
-backend URL and the matching respective secrets configured in the backend.
+Set backend secrets through the host's environment/secret manager or a protected `.env` file. Do
+not place them in workflow exports, shell history, screenshots, or source control. The checked-in
+HTTP Request nodes use n8n's Header Auth credentials; configure separate credentials for
+`X-N8N-Api-Secret` and `X-Webhook-Secret`, then select them on the intake registration node and each
+callback node. Keep the same reachable backend URL in both workflows. The live n8n workflows were
+not changed by this repository update; migrate their secret headers to credentials before using
+them again.
 
 ## When a tunnel is needed
 
@@ -65,6 +68,8 @@ intended to reach. Step-by-step instructions and the security tradeoffs are in t
 - Shared-secret headers are not a replacement for TLS, a firewall, or network access controls.
 - The callback verifies the shared secret and event/record association, but does not implement an
   HMAC signature or timestamp replay window.
+- The activated intake form is public, and the backend has no end-user accounts or rate-limiting
+  layer. Add edge-level abuse controls and monitoring before accepting anonymous public submissions.
 
 ## Basic operational checks
 

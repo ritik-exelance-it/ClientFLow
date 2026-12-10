@@ -1,0 +1,794 @@
+{
+  "name": "ClientFlow - Proposal Generation",
+  "nodes": [
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $('Picking Each Client Requests').item.json['Email'] }}",
+        "additionalFields": {
+          "companyName": "={{ $('Picking Each Client Requests').item.json['Company Name'] }}",
+          "firstName": "={{ $('Picking Each Client Requests').item.json['Client Name'] }}"
+        },
+        "options": {}
+      },
+      "id": "42d77f43-4822-4f49-a921-e5b6a3607a30",
+      "name": "Create or update a contact",
+      "type": "n8n-nodes-base.hubspot",
+      "position": [
+        2576,
+        272
+      ],
+      "typeVersion": 2.2,
+      "retryOnFail": true,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "content": "### Receives a registered inquiry from the ClientFlow intake workflow, generates a proposal, updates HubSpot, creates a Google Docs/PDF proposal, emails it, and reports lifecycle events to the backend.",
+        "height": 112,
+        "width": 768,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1008,
+        400
+      ],
+      "typeVersion": 1,
+      "id": "d98c1d66-7692-4ad8-96ac-086c4db4e765",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "Free OpenRouter models may be rate-limited or unavailable. Configure models and fallback behavior appropriate for your usage.",
+        "height": 96,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1856,
+        352
+      ],
+      "typeVersion": 1,
+      "id": "037877b8-a0d0-476e-b2f7-7f2c0a92b559",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "## HubSpot setup\nSelect a HubSpot credential for your own account after importing this workflow.",
+        "height": 80,
+        "width": 208
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2464,
+        160
+      ],
+      "typeVersion": 1,
+      "id": "84772fa0-a21c-46b7-b4a4-6f7d5d4d9af5",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3.5-super-vl:free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        1072
+      ],
+      "id": "9df8a656-11ef-4f7e-b37d-b30fa0186f9c",
+      "name": "Nemotron 3.5 Super Vl"
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        1072
+      ],
+      "id": "d63b539e-4a8b-4f83-9ab6-53ef70c4dd6e",
+      "name": "Nemotron 3.5 Lightning"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n/**\n * n8n Code Node\n * Extract and clean AI-generated Executive Summary\n * and Proposed Solution.\n */\n\n// 1. Get input\nconst input = $input.first()?.json ?? {};\n\n// 2. Extract AI-generated text from common response formats\nfunction extractText(data) {\n  const candidates = [\n    data.content?.parts?.[0]?.text,\n    data.content?.[0]?.text,\n    data.content?.text,\n    data.content,\n    data.text,\n    data.output,\n    data.response,\n    data.message?.content,\n    data.choices?.[0]?.message?.content,\n  ];\n\n  for (const candidate of candidates) {\n    if (typeof candidate === \"string\" && candidate.trim()) {\n      return candidate.trim();\n    }\n  }\n\n  return \"\";\n}\n\nconst fullText = extractText(input);\n\n// 3. Handle empty response\nif (!fullText) {\n  return [{\n    json: {\n      AI_Summary: \"No AI summary generated.\",\n      AI_Solution: \"No solution generated.\",\n      Status: \"EMPTY_RESPONSE\",\n      Debug: JSON.stringify(input),\n    }\n  }];\n}\n\n// 4. Clean text\nfunction cleanText(text) {\n  return text\n    // Remove Markdown headings\n    .replace(/^#{1,6}\\s*/gm, \"\")\n\n    // Remove bold and italic formatting\n    .replace(/\\*\\*(.*?)\\*\\*/gs, \"$1\")\n    .replace(/__(.*?)__/gs, \"$1\")\n    .replace(/(?<!\\*)\\*([^*\\n]+)\\*/g, \"$1\")\n    .replace(/(?<!_)_([^_\\n]+)_/g, \"$1\")\n\n    // Remove inline code formatting\n    .replace(/`([^`]+)`/g, \"$1\")\n\n    // Remove horizontal separators\n    .replace(/^\\s*(?:---+|\\*\\*\\*+|___+)\\s*$/gm, \"\")\n\n    // Normalize bullet points\n    .replace(/^\\s*[-•]\\s+/gm, \"• \")\n\n    // Normalize excessive blank lines\n    .replace(/\\n{3,}/g, \"\\n\\n\")\n\n    // Remove surrounding whitespace\n    .trim();\n}\n\n// 5. Find section headers\nconst solutionHeader =\n  /^\\s*#{0,6}\\s*(?:\\*\\*)?\\s*PROPOSED\\s+SOLUTION\\s*(?:\\*\\*)?\\s*$/im;\n\nconst summaryHeader =\n  /^\\s*#{0,6}\\s*(?:\\*\\*)?\\s*EXECUTIVE\\s+SUMMARY\\s*(?:\\*\\*)?\\s*$/im;\n\n// 6. Split Summary and Solution\nlet summary = fullText;\nlet solution = \"\";\n\nconst solutionMatch = solutionHeader.exec(fullText);\n\nif (solutionMatch) {\n  summary = fullText.slice(0, solutionMatch.index);\n\n  solution = fullText.slice(\n    solutionMatch.index + solutionMatch[0].length\n  );\n}\n\n// 7. Remove Executive Summary heading\nsummary = summary.replace(summaryHeader, \"\");\n\n// 8. Remove greeting (Dear Name,)\nsummary = summary.replace(\n  /^\\s*Dear\\s+[^,\\n]+,\\s*/i,\n  \"\"\n);\n\n// 9. Clean final output\nconst finalSummary = cleanText(summary);\nconst finalSolution = cleanText(solution);\n\n// 10. Return structured n8n output\nreturn [{\n  json: {\n    AI_Summary: finalSummary || \"No AI summary generated.\",\n    AI_Solution: finalSolution || \"No solution generated.\",\n    Status: solutionMatch ? \"SUCCESS\" : \"PARTIAL_SUCCESS\",\n  }\n}];\n"
+      },
+      "id": "75e2407e-aa47-418e-aa54-3b2b8d4b48d6",
+      "name": "Cleaning & Structuring Output",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2352,
+        272
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "operation": "copy",
+        "fileId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_DOC_TEMPLATE_ID",
+          "mode": "id",
+          "cachedResultName": "Select your Google Docs proposal template"
+        },
+        "name": "=Proposal - {{ $('Picking Each Client Requests').item.json['Company Name'] }}",
+        "options": {}
+      },
+      "id": "20d81fa6-8f5f-422d-8dd5-607f8127cb9b",
+      "name": "Loads Template file",
+      "type": "n8n-nodes-base.googleDrive",
+      "position": [
+        3088,
+        96
+      ],
+      "typeVersion": 3,
+      "retryOnFail": true,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "simple": false,
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "replaceAll",
+              "text": "{{Company Name}}",
+              "replaceText": "={{ $('Picking Each Client Requests').item.json['Company Name'] }}",
+              "matchCase": true
+            },
+            {
+              "action": "replaceAll",
+              "text": "{{Client Name}}",
+              "replaceText": "={{ $('Picking Each Client Requests').item.json['Client Name'] }}",
+              "matchCase": true
+            },
+            {
+              "action": "replaceAll",
+              "text": "{{AI_Summary}}",
+              "replaceText": "={{ $('Cleaning & Structuring Output').item.json.AI_Summary }}",
+              "matchCase": true
+            },
+            {
+              "action": "replaceAll",
+              "text": "{{Budget}}",
+              "replaceText": "={{ String($('Picking Each Client Requests').item.json.Budget) }}",
+              "matchCase": true
+            },
+            {
+              "action": "replaceAll",
+              "text": "{{Date}}",
+              "replaceText": "={{ $today.format('dd-MM-yyyy')}}",
+              "matchCase": true
+            },
+            {
+              "action": "replaceAll",
+              "text": "{{AI_Solution}}",
+              "replaceText": "={{ $('Cleaning & Structuring Output').item.json.AI_Solution }}",
+              "matchCase": true
+            },
+            {
+              "action": "replaceAll",
+              "text": "({{Client Email}})",
+              "replaceText": "={{ $('Picking Each Client Requests').item.json.Email }}",
+              "matchCase": true
+            }
+          ]
+        }
+      },
+      "id": "0269ecaf-696c-4eb9-b55c-597e5101b181",
+      "name": "PlaceHolders updated",
+      "type": "n8n-nodes-base.googleDocs",
+      "position": [
+        3424,
+        400
+      ],
+      "typeVersion": 2,
+      "retryOnFail": true,
+      "alwaysOutputData": false,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.documentId }}",
+          "mode": "id"
+        },
+        "options": {
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "application/pdf"
+            }
+          }
+        }
+      },
+      "id": "944ae22b-e9e6-4b84-a3f0-5778f543eb4f",
+      "name": "Attachment Download",
+      "type": "n8n-nodes-base.googleDrive",
+      "position": [
+        3632,
+        432
+      ],
+      "typeVersion": 3,
+      "retryOnFail": true,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\"You are a world-class Sales Consultant. Write a professional, persuasive sales proposal based on these details:\n\nClient: {{ $json['Client Name'] }}\nCompany: {{ $json['Company Name'] }}\nGoals: {{ $json['Project Goals'] }}\nBudget : {{ $json.Budget }}\n\nStructure your response with two headers:\nEXECUTIVE SUMMARY\n(Write a 2-paragraph summary here)\n\nPROPOSED SOLUTION\n(Write 3 bullet points of how we solve their specific goals)\n\nTone: Confident, professional, and helpful.\" ",
+        "needsFallback": true,
+        "options": {
+          "tracingMetadata": {
+            "values": [
+              {
+                "key": "metadata",
+                "stringValue": "=project_name: {{$workflow.name}}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1856,
+        496
+      ],
+      "id": "bf75dbed-77c4-45f8-bdde-4250367d47ca",
+      "name": "Summary Writer AI",
+      "executeOnce": false,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+          "mode": "id",
+          "cachedResultName": "Select an authorized Slack channel",
+          "cachedResultUrl": ""
+        },
+        "text": "=Proposal workflow failed for Client ID: {{ $('Picking Each Client Requests').item.json.client_id || 'unknown' }}.\nCheck the n8n execution for details. Avoid including client personal data in operational notifications.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3232,
+        512
+      ],
+      "id": "6b597bd8-c0f9-4063-98d5-bffa38fd80f3",
+      "name": "Error Message Sent for Client",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Picking Each Client Requests').item.json['Email'] }}",
+        "subject": "=Proposal for {{ $('Picking Each Client Requests').item.json['Company Name'] }}",
+        "message": "=<!DOCTYPE html> <html> <head> <style> body { font-family: Arial, sans-serif; line-height: 1.6; color: #333333; } .container { padding: 20px; border: 1px solid #eeeeee; border-radius: 5px; } .highlight { color: #2980b9; font-weight: bold; } .footer { margin-top: 30px; font-size: 12px; color: #777777; border-top: 1px solid #eeeeee; padding-top: 10px; } </style> </head> <body> <div class=\"container\"> <p>Hi <span class=\"highlight\">{{ $('Picking Each Client Requests').item.json['Client Name'] }}</span>,</p> <p>Thank you for sharing your project goals for <span class=\"highlight\">{{ $('Picking Each Client Requests').item.json['Company Name'] }}</span>.</p> <p>We have prepared a proposal for your review based on the information you provided. Please find the PDF attached.</p> <p>Please reply to this email if you have questions or would like to discuss next steps.</p> <p>Best regards,<br><strong>Your ClientFlow Team</strong></p> <div class=\"footer\">This is an automated delivery of your requested proposal. If you did not request this, please ignore this email.</div> </div> </body> </html>",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {}
+            ]
+          }
+        }
+      },
+      "id": "903d020e-100d-4412-ab3d-cefa1fbb65c0",
+      "name": "Proposal to Client",
+      "type": "n8n-nodes-base.gmail",
+      "position": [
+        3952,
+        560
+      ],
+      "typeVersion": 2.2,
+      "retryOnFail": false,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "0e0a644c-cab1-431e-b9cd-16e861390e7a",
+      "name": "Picking Each Client Requests",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [
+        1408,
+        784
+      ],
+      "typeVersion": 3
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        1104
+      ],
+      "id": "dbe595ad-034c-4de5-b8e3-46ea1816feec"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Map the sub-workflow input (snake_case) onto the legacy field names\n// that the existing proposal-generation nodes expect.\nconst j = $('When Executed by Another Workflow').first().json;\nreturn [{ json: {\n  client_id: j.client_id,\n  airtable_record_id: j.airtable_record_id,\n  'Client Name': j.client_name,\n  'Company Name': j.company_name,\n  'Email': j.email,\n  'Project Goals': j.project_goals,\n  'Budget': Number(j.budget),\n} }];\n"
+      },
+      "name": "Map Input Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        672
+      ],
+      "id": "a9164fee-0df0-44a8-82b5-5b991d4eb6d4"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Callback Config').item.json.backend_webhook_url + '/api/v1/webhooks/n8n/proposal-status' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{ JSON.stringify({\n  client_id: $('Map Input Fields').first().json.client_id,\n  airtable_record_id: $('Map Input Fields').first().json.airtable_record_id,\n  execution_id: String($execution.id),\n  event_id: `evt-${$execution.id}-proposal_started`,\n  event: 'proposal_started',\n  status: 'success',\n  proposal_url: null,\n  message: 'Proposal generation started',\n  error_details: null,\n  occurred_at: $now.toISO()\n}) }}\n",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 20000
+        }
+      },
+      "name": "Callback: Proposal Started",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1216,
+        576
+      ],
+      "id": "65a0da61-caad-4196-8c04-41fb702a112c",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": true,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Callback Config').item.json.backend_webhook_url + '/api/v1/webhooks/n8n/proposal-status' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{\n  JSON.stringify({\n    client_id: $('Map Input Fields').item.json.client_id,\n    airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n    execution_id: String($execution.id),\n    event_id: 'evt-' + $execution.id + '-proposal_generated',\n    event: 'proposal_generated',\n    status: 'success',\n    proposal_url: 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit',\n    message: 'Proposal generated',\n    error_details: null,\n    occurred_at: $now.toISO()\n  })\n}}\n",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 20000
+        }
+      },
+      "name": "Callback: Proposal Generated",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5312,
+        384
+      ],
+      "id": "dff8fa04-9126-41cc-a3b7-4c3fd34eded4",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Callback Config').item.json.backend_webhook_url + '/api/v1/webhooks/n8n/proposal-status' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{\n  JSON.stringify({\n    client_id: $('Map Input Fields').item.json.client_id,\n    airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n    execution_id: String($execution.id),\n    event_id: 'evt-' + $execution.id + '-proposal_sent',\n    event: 'proposal_sent',\n    status: 'success',\n    proposal_url: 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit',\n    message: 'Proposal emailed to client',\n    error_details: null,\n    occurred_at: $now.toISO()\n  })\n}}\n",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 20000
+        }
+      },
+      "name": "Callback: Proposal Sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4704,
+        544
+      ],
+      "id": "a27be922-6e5b-4d19-a4cc-96968c6d279f",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Callback Config').item.json.backend_webhook_url + '/api/v1/webhooks/n8n/proposal-status' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{\n  JSON.stringify({\n    client_id: $('Map Input Fields').item.json.client_id,\n    airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n    execution_id: String($execution.id),\n    event_id: 'evt-' + $execution.id + '-proposal_failed',\n    event: 'proposal_failed',\n    status: 'failed',\n    proposal_url: null,\n    message: 'Proposal workflow failed',\n    error_details: 'Proposal workflow failed; check n8n execution',\n    occurred_at: $now.toISO()\n  })\n}}\n",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 20000
+        }
+      },
+      "name": "Callback: Proposal Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3616,
+        592
+      ],
+      "id": "b69e4c56-3d2e-434e-ab12-03ecd65ea5d7",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Callback Config').item.json.backend_webhook_url + '/api/v1/webhooks/n8n/proposal-status' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{\n  JSON.stringify({\n    client_id: $('Map Input Fields').item.json.client_id,\n    airtable_record_id: $('Map Input Fields').item.json.airtable_record_id,\n    execution_id: String($execution.id),\n    event_id: 'evt-' + $execution.id + '-email_failed',\n    event: 'email_failed',\n    status: 'failed',\n    proposal_url: 'https://docs.google.com/document/d/' + $('PlaceHolders updated').item.json.documentId + '/edit',\n    message: 'Gmail delivery failed',\n    error_details: 'Gmail send failed; check n8n execution',\n    occurred_at: $now.toISO()\n  })\n}}\n",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 20000
+        }
+      },
+      "name": "Callback: Email Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3488,
+        992
+      ],
+      "id": "8ebfd79b-6499-49ab-a729-66f0b7661381",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Set your public HTTPS backend URL, then save.\nreturn [{ json: { backend_webhook_url: 'https://YOUR_PUBLIC_BACKEND_URL' } }];\n"
+      },
+      "name": "Callback Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        1312
+      ],
+      "id": "7a9633cb-fea4-40d5-93a4-4648b0648752",
+      "alwaysOutputData": false,
+      "executeOnce": false
+    }
+  ],
+  "connections": {
+    "Create or update a contact": {
+      "main": [
+        [
+          {
+            "node": "Loads Template file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Message Sent for Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nemotron 3.5 Super Vl": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Summary Writer AI",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nemotron 3.5 Lightning": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Summary Writer AI",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Cleaning & Structuring Output": {
+      "main": [
+        [
+          {
+            "node": "Create or update a contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loads Template file": {
+      "main": [
+        [
+          {
+            "node": "PlaceHolders updated",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Message Sent for Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PlaceHolders updated": {
+      "main": [
+        [
+          {
+            "node": "Attachment Download",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Callback: Proposal Generated",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Message Sent for Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attachment Download": {
+      "main": [
+        [
+          {
+            "node": "Proposal to Client",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Message Sent for Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary Writer AI": {
+      "main": [
+        [
+          {
+            "node": "Cleaning & Structuring Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Message Sent for Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Message Sent for Client": {
+      "main": [
+        [
+          {
+            "node": "Picking Each Client Requests",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Callback: Proposal Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proposal to Client": {
+      "main": [
+        [
+          {
+            "node": "Callback: Proposal Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Callback: Email Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Picking Each Client Requests": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Summary Writer AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Callback Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Input Fields": {
+      "main": [
+        [
+          {
+            "node": "Callback: Proposal Started",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Picking Each Client Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback: Proposal Started": {
+      "main": [
+        []
+      ]
+    },
+    "Callback: Proposal Sent": {
+      "main": [
+        [
+          {
+            "node": "Picking Each Client Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback Config": {
+      "main": [
+        [
+          {
+            "node": "Map Input Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -23,6 +23,7 @@ imports, authentication, and ngrok/tunnel guidance.
 | [Roadmap traceability](ROADMAP_TRACEABILITY.md) | Requirements mapped to implementation and evidence. |
 | [Bugs and fixes](BUGS_AND_FIXES.md) | Fixed issues and known engineering limitations. |
 
-The verification/status documents describe the current repository evidence. They do not imply that
-your own n8n instance or provider credentials have been tested. Always run a controlled end-to-end
-test after importing workflows or changing credentials.
+The verification/status documents separate backend tests from the earlier controlled live happy
+path. That live run used the then-active n8n workflows; it does not verify the sanitized workflow
+exports currently checked in. Import and test those exports with your own credentials and test
+resources before relying on them.

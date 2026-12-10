@@ -67,7 +67,7 @@ With the backend running and a valid `.env`, create a client via the intake form
 confirm a row appears in the `Clients` table with `Submission Status = Registered`.
 
 To inspect the configured table schema without creating or changing records, run this from the
-`clientflow` folder:
+repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe tests\inspect_airtable_schema.py

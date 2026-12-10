@@ -10,7 +10,9 @@ Base URL: `http://127.0.0.1:8000` (local) or your deployment URL. API prefix: `/
 | `/api/v1/webhooks/n8n/proposal-status` | `X-Webhook-Secret: <value>` | `N8N_WEBHOOK_SECRET` |
 | `/health` | none | — |
 
-Missing/wrong secret → `401`. Default `replace_me` → `500` (refuses to run with unset secret). Secrets are compared in constant time.
+With a configured non-placeholder secret, a missing/wrong header returns `401`. An unset secret
+returns `503`; the default `replace_me` placeholder returns `500` even if supplied as the header.
+Secrets are compared in constant time.
 
 ## Error response shape (all non-2xx)
 

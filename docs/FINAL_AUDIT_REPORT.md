@@ -2,7 +2,7 @@
 
 ## Verification snapshot
 
-- Automated tests: **71 passed** (`python -m pytest`).
+- Automated tests: **73 passed** (`python -m pytest -q -o addopts=''`).
 - Ruff: **passed** (`ruff check app tests`).
 - Both n8n workflow exports parse as JSON and pass the static workflow tests.
 - Current workflow exports use placeholders for shared-secret and backend URL settings; a scan
@@ -10,14 +10,14 @@
 - The tracked Excel and SQLite examples contain synthetic data and were read back successfully.
 - Git ignore rules exclude runtime workbooks/databases while leaving the examples trackable.
 - The Airtable schema inspector was previously run read-only and its fields/options matched the
-  documented schema. No live Airtable write was performed for this audit.
+  documented schema. A separate controlled live test on 2026-12-10 created one test record and
+  exercised the successful proposal path; see [integration verification](INTEGRATION_VERIFICATION.md).
 
-**Public-release blocker:** the committed versions of both workflow exports contain configured
-shared-secret values and a temporary tunnel address. Rotate the secrets and clean the old values from
-Git history before making this repository public. A runtime callback SQLite database was also
-tracked; its removal is staged while the local file is preserved, but its historical blob remains.
-Clean both kinds of historical data before publishing. Sanitizing current files does not remove
-earlier committed blobs.
+**Public-release blocker:** reachable Git history contains previously committed workflow
+shared-secret values, a temporary tunnel URL, and a runtime callback database. The secrets were
+rotated for the controlled run, but no Git history cleanup has been performed. Do not publish this
+history as-is; clean it or publish a fresh sanitized repository. Sanitizing the current files does
+not remove earlier committed blobs.
 
 ## Implementation status
 
@@ -29,9 +29,11 @@ earlier committed blobs.
 | Excel reporting copy and status updates | Implemented and tested with temporary workbooks |
 | Slack notification and non-blocking warning handling | Implemented and mock-tested |
 | Callback association checks, persistent event deduplication, stale-event protection | Implemented and mock-tested |
-| Ready-to-import intake and proposal workflow exports | Present, sanitized, and statically tested |
+| Intake and proposal workflow exports | Sanitized with credential placeholders and statically tested; not yet re-imported or live-tested |
 | Synthetic Excel and callback SQLite examples | Created and verified |
-| Live n8n, Slack, proposal-provider execution, and end-to-end email delivery | Not verified in this environment |
+| Earlier controlled live n8n happy path | Passed on 2026-12-10 using the then-active workflows; intake registered a test client; proposal sub-workflow completed; HubSpot, document/PDF, Gmail, and three success callbacks reported success |
+| Final Airtable/Excel read-back and mailbox receipt | Not independently verified |
+| Current sanitized exports, failure branches, duplicate handling, and callback retries | Not live-tested |
 
 ## Data flow and reliability
 
@@ -47,22 +49,32 @@ earlier committed blobs.
 
 ## Security notes
 
-- The current workflow exports use placeholders for `N8N_API_SECRET` and `N8N_WEBHOOK_SECRET`, and
-  for the backend URL. Earlier committed versions still contain configured values.
-- Configure two independent strong secrets in the backend `.env` and matching n8n config nodes.
-- Rotate both committed shared-secret values before continuing to use the service. Remove their old
-  Git history before publishing; updating the current files does not revoke exposed secrets.
+- The checked-in workflow exports contain no secret values or provider credential IDs. HTTP
+  authentication uses n8n Header Auth credentials; configure these after import.
+- The active n8n workflows were not changed and still store shared-secret values in Code-node
+  source/history and saved execution data. The values were rotated for the controlled run, but move
+  the live HTTP headers to protected n8n credentials before production.
+- Remove historical secret, tunnel, and runtime-database blobs from the published history. Current
+  file sanitization does not clean Git history; no rewrite has been performed.
 - Shared-secret authentication does not provide per-user authorization, an HMAC signature, or a
   timestamp replay window. Use HTTPS and network access controls, especially when using a temporary
   tunnel.
+- The activated intake form is public and the backend has no end-user accounts or rate-limiting
+  layer. Add abuse controls and a deployment-appropriate privacy/consent disclosure before
+  accepting unrestricted public submissions.
+- No license is included by the project owner's choice; public visibility does not grant reuse
+  rights. A no-license status cannot guarantee protection from copying or false attribution.
 
 ## Remaining live verification
 
-1. Import both workflow exports into the target n8n instance and re-select its credentials.
-2. Verify that n8n can reach the configured backend URL.
-3. Use a test Airtable base, test Slack channel, and authorized test mailbox.
-4. Submit one test client and verify Airtable, the local Excel workbook, and Slack.
-5. Exercise proposal success and failure branches; verify callbacks, statuses, and the final URL.
+1. Import and test the current sanitized exports with test credentials and resources.
+2. Move live shared-secret headers out of Code nodes and confirm separate API/callback secrets.
+3. Verify the backend remains reachable from n8n at a stable HTTPS URL.
+4. Independently inspect the test Airtable/Excel status and confirm receipt of the proposal PDF.
+5. Exercise duplicate intake, failure branches, callback retries, and stale-event handling in test
+   resources before production.
+6. Clean the published Git history before public release; retain the no-license status unless the
+   owner later chooses to grant reuse rights.
 
 Use the [end-to-end test plan](END_TO_END_TEST_PLAN.md) for the controlled procedure. Passing local
 tests does not certify external credentials, permissions, or a production deployment.

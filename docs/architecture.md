@@ -17,8 +17,10 @@ n8n HTTP Request  →  FastAPI  POST /api/v1/clients
   ↓                                   ↓ Airtable create (source of truth)
   ↓                                   ↓ Excel reporting row + Slack internal notify
   ↓ ← FastAPI 201 { client_id, airtable_record_id, integrations }
-n8n IF (success & not duplicate)
-  ↓ true
+n8n IF (registration successful?)
+  ↓ success
+n8n IF (duplicate?)
+  ↓ new registration only
 n8n Execute Sub-workflow  →  Phase 7 (modified)
   ↓
 Execute Sub-workflow Trigger → Map Input Fields → (existing proposal logic)
@@ -35,8 +37,8 @@ HTTP Request callbacks  →  FastAPI  POST /api/v1/webhooks/n8n/proposal-status
 
 | Component | Responsibility |
 |---|---|
-| `n8n/client_intake_workflow.json` | Form Trigger, normalize + idempotency key, HTTP Request to FastAPI, IF gate, Execute Sub-workflow, Slack failure notify |
-| `n8n/phase7_modified_workflow.json` | Execute Sub-workflow Trigger + Map Input Fields, proposal logic, plus 5 status-callback HTTP nodes |
+| `n8n/client_intake_workflow.json` | Form Trigger, normalize + idempotency key, credential-authenticated HTTP Request to FastAPI, success/duplicate gates, Execute Sub-workflow, Slack failure notify |
+| `n8n/phase7_modified_workflow.json` | Execute Sub-workflow Trigger + Map Input Fields, proposal logic, plus 5 retryable status-callback HTTP nodes |
 | FastAPI `app/` | Validation, Client ID + idempotency, Airtable/Excel/Slack orchestration, callback handling |
 | Airtable `ClientFlow` / `Clients` | Central record store + proposal lifecycle status |
 | Local Excel workbook | Reporting copy (single-instance only) |
@@ -84,6 +86,8 @@ Rules applied in `ClientService.process_webhook`:
 - Two independent shared secrets (configurable via env):
   - `N8N_API_SECRET` → `X-N8N-Api-Secret` header for `/clients` endpoints.
   - `N8N_WEBHOOK_SECRET` → `X-Webhook-Secret` header for the callback endpoint.
+- Checked-in n8n HTTP Request nodes use separate Header Auth credentials for those headers; the
+  values are not in Code nodes or workflow exports.
 - Secrets compared with `secrets.compare_digest` (constant-time). Default `replace_me` is rejected.
 - `SecretStr` for all credentials in settings; a redacting log filter masks token-like strings.
 - `.env` is git-ignored; `.env.example` carries placeholders only.
@@ -103,8 +107,9 @@ See the README for the full tree. Key separation:
 - **Implemented**: full backend, integrations, n8n workflow exports.
 - **Unit tested**: Pydantic validation, Client ID.
 - **Mock/integration tested**: Airtable, Slack, Excel, endpoints, webhook callbacks, and workflow
-  structure. The current suite has 71 passing tests; see [the final audit](FINAL_AUDIT_REPORT.md).
+  structure. See [the final audit](FINAL_AUDIT_REPORT.md) for the current test count.
 - **Airtable schema**: the read-only schema inspection was previously completed; a live record write
-  was not part of that check.
-- **Not live-verified**: Slack, importing/executing workflows in a user's n8n instance, and the full
-  proposal/email path (requires that instance's provider credentials).
+  was also completed during the controlled 2026-12-10 test; final record read-back was not done.
+- A controlled happy path succeeded on the active n8n instance on 2026-12-10. The sanitized
+  checked-in exports were subsequently changed and have not yet been imported and live-tested.
+- Duplicate, non-2xx, exhausted-retry, and provider-failure paths remain unverified live.

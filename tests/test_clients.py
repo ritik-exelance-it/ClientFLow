@@ -153,6 +153,16 @@ def test_create_invalid_auth_rejected(client):
     assert resp.status_code == 401
 
 
+def test_default_api_secret_is_rejected(client, monkeypatch):
+    monkeypatch.setenv("N8N_API_SECRET", "replace_me")
+    get_settings.cache_clear()
+
+    resp = client.get("/api/v1/clients", headers={"X-N8N-Api-Secret": "replace_me"})
+
+    assert resp.status_code == 500
+    assert resp.json()["error"]["code"] == "HTTP_500"
+
+
 def test_create_invalid_payload_rejected(client, respx_mock, n8n_headers):
     resp = client.post(
         "/api/v1/clients",

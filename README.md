@@ -85,10 +85,15 @@ value can register clients or report proposal events.
 | Health check (`/health`) | None | Public liveness check only |
 
 Use a different randomly generated value for each secret. The backend compares secrets in constant
-time, refuses the default `replace_me` value, and keeps secret settings redacted. Keep real values in
-the ignored `.env` file and the n8n credential/configuration store, never in source control or
-screenshots. The `Idempotency-Key` header is for retry deduplication; it is not an authentication
-secret.
+time, rejects the default `replace_me` value, and keeps secret settings redacted. Keep real values in
+the ignored `.env` file and n8n's protected credential store, never in source control, Code nodes,
+screenshots, or form data. The checked-in HTTP Request nodes use n8n's Generic Header Auth credential
+type; create one credential for each header and select it on the applicable node. The
+`Idempotency-Key` header is for retry deduplication; it is not an authentication secret.
+
+With valid backend configuration, a missing or wrong request header returns `401`; an unset secret
+returns `503`; and the placeholder `replace_me` returns `500` even if that placeholder is supplied
+as the request header.
 
 The workflow exports in this repository contain placeholders, not usable credentials. If an earlier
 copy with real values was ever committed or shared, rotate those values: replacing them in the
@@ -109,13 +114,13 @@ current files does not revoke them.
 
 ### 1. Get the code and install dependencies
 
-The Python project is in the `clientflow` directory. From the root of a cloned repository, enter
-that directory:
+Run these commands from the cloned repository root (the directory containing `app/`, `n8n/`, and
+`.env.example`). If you are in its parent directory, first change into the directory created by
+`git clone`.
 
 **Windows PowerShell**
 
 ```powershell
-Set-Location .\clientflow
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
@@ -125,7 +130,6 @@ Copy-Item .env.example .env
 **Ubuntu / Linux**
 
 ```bash
-cd ./clientflow
 python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -158,7 +162,7 @@ under `data/` on first use. Their paths can be changed with `EXCEL_FILE_PATH` an
 
 ### 3. Start and check the API
 
-Run these commands from `clientflow` (the directory that contains `app/`):
+Run these commands from the repository root (the directory that contains `app/`):
 
 ```powershell
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
@@ -169,8 +173,8 @@ The same command works after activating the virtual environment on Linux. Check:
 - Health: <http://127.0.0.1:8000/health>
 - Interactive API documentation: <http://127.0.0.1:8000/docs>
 
-Starting Uvicorn from the repository parent instead of `clientflow` can produce
-`ModuleNotFoundError: No module named 'app'`. Change to `clientflow` first.
+Starting Uvicorn from the repository's parent directory can produce
+`ModuleNotFoundError: No module named 'app'`. Run it from the repository root.
 
 ### 4. Import the ready-to-use n8n workflows
 
@@ -183,17 +187,30 @@ Import these exported workflows from `n8n/` into your n8n instance:
 
 There is no workflow-generation or build step. After importing:
 
-1. In the intake workflow's `Config (Backend)` node, set the reachable backend base URL and
-   `N8N_API_SECRET`.
-2. In the proposal workflow's `Callback Config` node, set the same reachable backend URL and
-   `N8N_WEBHOOK_SECRET`.
-3. Select the imported proposal workflow in the intake workflow's sub-workflow node.
-4. Re-select the provider credentials for your n8n instance where required, then activate/publish
-   both workflows.
+1. In the intake workflow's `Config (Backend)` node and proposal workflow's `Callback Config` node,
+   set the same public HTTPS backend base URL, reachable from the n8n runtime.
+2. In n8n, create two **Header Auth** credentials:
+   - API credential: header name `X-N8N-Api-Secret`, value matching `N8N_API_SECRET`.
+   - Callback credential: header name `X-Webhook-Secret`, value matching `N8N_WEBHOOK_SECRET`.
+   Select the API credential on `Register Client (HTTP Request)` and the callback credential on
+   each `Callback: ...` HTTP Request node. Do not put these values in a Code node.
+3. In `Trigger Phase 7 Proposal`, select the proposal workflow you imported.
+4. Replace the Slack channel placeholders in both workflows with channels you control, and select
+   your Slack credentials. Re-select the HubSpot, OpenRouter, Google Drive/Docs, and Gmail
+   credentials for your own accounts.
+5. Set `REPLACE_WITH_GOOGLE_DOC_TEMPLATE_ID` to a Google Docs template you control. The template
+   must contain the placeholder strings configured in `PlaceHolders updated`. Review the proposal
+   email wording and sender identity before sending to anyone.
+6. Configure appropriate access for generated Google Docs. The workflow attaches a PDF to the
+   email, but does not make the stored Google Docs URL public.
+7. Test both workflows with a dedicated Airtable base, test Slack channel, and authorized test
+   mailbox before activating the form's production URL.
 
 The two workflow secrets must match the corresponding values in `.env`; do not use the same secret
-for both directions. n8n exports cannot carry your local provider credentials from one instance to
-another, so you must select your own credentials after import.
+for both directions. n8n exports cannot carry provider credentials from one instance to another, so
+you must select your own credentials after import. Only the earlier active workflow version was
+tested live; the sanitized exports in this repository have not yet been imported and run in your
+n8n instance.
 
 ### 5. Submit a safe test request
 
@@ -247,6 +264,27 @@ Only if n8n cannot otherwise reach the FastAPI server. The URL in the workflow m
 A tunnel makes the local API reachable from the internet. Use strong secrets, test data, and a
 temporary development environment; prefer a protected HTTPS deployment for production. See
 [deployment notes](docs/deployment.md).
+
+## Before public use or publishing
+
+This repository is a deployable starting point, not a turnkey public service. Before accepting
+anonymous real-user submissions:
+
+- The reachable Git history contains previously committed workflow secrets, a temporary tunnel URL,
+  and a runtime callback database. The values were rotated for the earlier test, but publishing the
+  existing history would still expose old sensitive material. Clean the history or create a fresh,
+  sanitized repository before pushing; current-file cleanup alone is not enough.
+- The live n8n workflows were not changed by this repository update and still need their secret
+  headers moved to protected n8n credentials. The checked-in exports are sanitized; import and test
+  them before relying on them.
+- Add deployment-specific abuse controls such as rate limiting/CAPTCHA, monitoring, and an
+  appropriate privacy/consent disclosure. The current form is public when activated and the backend
+  does not provide end-user accounts or roles.
+- This project intentionally has no license. Public visibility does not grant permission to reuse,
+  modify, or redistribute it. A no-license status cannot guarantee that nobody will copy or
+  misattribute the work; retain evidence of authorship and seek legal advice if you need enforcement.
+- Use a stable HTTPS deployment, a dedicated production Airtable base, and provider credentials
+  with only the required permissions. Do not use a temporary development tunnel for production.
 
 ## API at a glance
 
@@ -314,7 +352,7 @@ not replace them with customer data in a public commit.
 
 ## Testing and verification
 
-From `clientflow/` with the virtual environment active:
+From the repository root with the virtual environment active:
 
 ```powershell
 pytest
