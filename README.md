@@ -270,10 +270,10 @@ temporary development environment; prefer a protected HTTPS deployment for produ
 This repository is a deployable starting point, not a turnkey public service. Before accepting
 anonymous real-user submissions:
 
-- The reachable Git history contains previously committed workflow secrets, a temporary tunnel URL,
-  and a runtime callback database. The values were rotated for the earlier test, but publishing the
-  existing history would still expose old sensitive material. Clean the history or create a fresh,
-  sanitized repository before pushing; current-file cleanup alone is not enough.
+- The local branch history was rewritten to remove old workflow exports and the runtime callback
+  database. The configured GitHub remote and any earlier clones/backups still contain those old
+  commits; no push was made. Do not make the remote public until its history is replaced with the
+  sanitized history and collaborators' clones are addressed.
 - The live n8n workflows were not changed by this repository update and still need their secret
   headers moved to protected n8n credentials. The checked-in exports are sanitized; import and test
   them before relying on them.

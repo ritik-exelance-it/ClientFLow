@@ -13,11 +13,11 @@
   documented schema. A separate controlled live test on 2026-12-10 created one test record and
   exercised the successful proposal path; see [integration verification](INTEGRATION_VERIFICATION.md).
 
-**Public-release blocker:** reachable Git history contains previously committed workflow
-shared-secret values, a temporary tunnel URL, and a runtime callback database. The secrets were
-rotated for the controlled run, but no Git history cleanup has been performed. Do not publish this
-history as-is; clean it or publish a fresh sanitized repository. Sanitizing the current files does
-not remove earlier committed blobs.
+**Public-release blocker:** the local branch history was rewritten to remove the old workflow
+export blobs and runtime callback database. The configured GitHub remote and any existing clones or
+backups remain unchanged and still contain the prior history. No push was made. Do not make the
+remote public until its history is replaced with the sanitized history and collaborators' clones are
+addressed.
 
 ## Implementation status
 
@@ -54,8 +54,8 @@ not remove earlier committed blobs.
 - The active n8n workflows were not changed and still store shared-secret values in Code-node
   source/history and saved execution data. The values were rotated for the controlled run, but move
   the live HTTP headers to protected n8n credentials before production.
-- Remove historical secret, tunnel, and runtime-database blobs from the published history. Current
-  file sanitization does not clean Git history; no rewrite has been performed.
+- The local history no longer contains the old sensitive blobs. The remote still does until a
+  coordinated force update; old clones and backups also need to be treated as unsanitized.
 - Shared-secret authentication does not provide per-user authorization, an HMAC signature, or a
   timestamp replay window. Use HTTPS and network access controls, especially when using a temporary
   tunnel.
@@ -73,8 +73,8 @@ not remove earlier committed blobs.
 4. Independently inspect the test Airtable/Excel status and confirm receipt of the proposal PDF.
 5. Exercise duplicate intake, failure branches, callback retries, and stale-event handling in test
    resources before production.
-6. Clean the published Git history before public release; retain the no-license status unless the
-   owner later chooses to grant reuse rights.
+6. Replace the remote's old history with the sanitized local history only after coordinating with
+   collaborators; retain the no-license status unless the owner later chooses to grant reuse rights.
 
 Use the [end-to-end test plan](END_TO_END_TEST_PLAN.md) for the controlled procedure. Passing local
 tests does not certify external credentials, permissions, or a production deployment.
